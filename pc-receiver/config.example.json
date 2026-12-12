@@ -1,0 +1,45 @@
+{
+  "room_name": "the AI ops channel",
+  "owner_name": "the owner",
+  "reply_language": "the language the sender used",
+  "quota_reply": "Usage limit reached, cannot reply right now.",
+  "timeout_reply": "Timed out and was closed automatically.",
+  "cli_timeout_seconds": 900,
+  "slack_channel_id": "C0000000000",
+  "discord_channel_id": "000000000000000000",
+  "bots": [
+    {
+      "key": "claude-code",
+      "name": "Claude Code",
+      "cli": ["claude", "-p", "--model", "sonnet"],
+      "slack_mode": "socket",
+      "slack_bot_token": "",
+      "slack_app_token": "",
+      "discord": true,
+      "discord_token": "",
+      "mention_keywords": []
+    },
+    {
+      "key": "codex",
+      "name": "Codex",
+      "cli": ["codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--color", "never"],
+      "slack_mode": "poll",
+      "slack_bot_token": "",
+      "slack_app_token": "",
+      "discord": true,
+      "discord_token": "",
+      "mention_keywords": ["codex"]
+    },
+    {
+      "key": "gemini-cli",
+      "name": "Gemini",
+      "cli": ["gemini", "--model", "gemini-2.5-flash", "-p"],
+      "slack_mode": "socket",
+      "slack_bot_token": "",
+      "slack_app_token": "",
+      "discord": true,
+      "discord_token": "",
+      "mention_keywords": []
+    }
+  ]
+}

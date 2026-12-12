@@ -1,0 +1,5 @@
+{
+  "fire_url": "https://api.anthropic.com/v1/claude_code/routines/YOUR-ROUTINE-ID/fire",
+  "bearer_token": "REPLACE-WITH-ROUTINE-TOKEN",
+  "anthropic_version": "2026-10-21"
+}

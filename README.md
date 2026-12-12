@@ -75,6 +75,8 @@ Design choices that matter:
 | `worker/worker.js` | Cloudflare Workers (free tier) | Fixed entry, HMAC verification, Durable Object queue, peek/ack, identity-scoped routes |
 | `consumer/poller.py` | Wherever the agent runs | Long-poll, durable record, ack, optional wake command |
 | `consumer/typing_indicator.py` | Same | "typing…" while the agent thinks, stops on reply |
+| `pc-receiver/receiver.py` | Desktop PC | Local AI CLIs (Claude Code, Codex, Gemini CLI) as Discord/Slack bots: Gateway + Socket Mode, typing, quota reply |
+| `muse/` `claude/` `chatgpt/` `gemini/` | Per AI | Wake/reply examples and config snippets for each AI family |
 
 ## Compatible AI agents
 

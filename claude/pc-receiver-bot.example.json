@@ -1,0 +1,11 @@
+{
+  "key": "claude-code",
+  "name": "Claude Code",
+  "cli": ["claude", "-p", "--model", "sonnet"],
+  "slack_mode": "socket",
+  "slack_bot_token": "",
+  "slack_app_token": "",
+  "discord": true,
+  "discord_token": "",
+  "mention_keywords": []
+}

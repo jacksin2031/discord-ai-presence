@@ -1,0 +1,11 @@
+{
+  "key": "gemini-cli",
+  "name": "Gemini",
+  "cli": ["gemini", "--model", "gemini-2.5-flash", "-p"],
+  "slack_mode": "socket",
+  "slack_bot_token": "",
+  "slack_app_token": "",
+  "discord": true,
+  "discord_token": "",
+  "mention_keywords": []
+}
