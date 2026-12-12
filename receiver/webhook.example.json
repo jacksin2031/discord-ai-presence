@@ -1,0 +1,4 @@
+{
+  "webhook_url": "https://your-endpoint.example.com/api/mention-events",
+  "signing_key": "REPLACE-WITH-RANDOM-KEY"
+}

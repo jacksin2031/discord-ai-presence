@@ -1,0 +1,16 @@
+name = "mention-relay"
+main = "worker.js"
+compatibility_date = "2025-03-01"
+
+[[durable_objects.bindings]]
+name = "RELAY_QUEUE"
+class_name = "RelayQueue"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RelayQueue"]
+
+# Secrets are set with `wrangler secret put`, never committed:
+#   wrangler secret put ENDPOINT_SECRET
+#   wrangler secret put RELAY_KEY
+#   wrangler secret put CONSUMERS        # optional JSON, see worker.js

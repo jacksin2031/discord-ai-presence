@@ -1,0 +1,4 @@
+{
+  "relay_url": "https://mention-relay.YOUR-SUBDOMAIN.workers.dev/mcp/YOUR-ENDPOINT-SECRET",
+  "relay_key": "REPLACE-WITH-RANDOM-KEY"
+}

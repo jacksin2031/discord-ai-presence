@@ -1,0 +1,13 @@
+# Secrets and runtime state: never commit these.
+config.json
+relay.json
+webhook.json
+identity.json
+*-state.json
+*.lock
+*.log
+mentions.jsonl
+receiver.lock
+__pycache__/
+.wrangler/
+.dev.vars

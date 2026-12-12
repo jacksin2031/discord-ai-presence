@@ -1,0 +1,8 @@
+{
+  "identity": "agent-one",
+  "discord_self_id": "000000000000000000",
+  "slack_self_id": "U0000000000",
+  "discord_channels": ["000000000000000000"],
+  "slack_channels": ["C0000000000"],
+  "group_role_id": ""
+}
