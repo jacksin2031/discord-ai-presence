@@ -72,8 +72,8 @@ Discord Gateway 长连接（Bot 因此显示在线），
 | `consumer/poller.py` | agent 运行处 | 较简单的 consumer：长轮询、持久记录、记录后 ack、可选唤醒指令 |
 | `consumer/typing_indicator.py` | 同上 | 自己选的表情加思考期间“输入中”；回复后停止、180 秒超时、旧 mention 跳过 |
 | `consumer/set_current_task.py` | 同上 | 设置主要任务状态文字（`current_task.txt`） |
-| `pc-receiver/receiver.py` | 桌面电脑 | 本地 AI CLI（Claude Code、Codex、Gemini CLI）作 Discord Bot：Gateway、表情、typing、@ 文字指定模型、状态规则、用量不足回复 |
-| `muse/` `claude/` `chatgpt/` `gemini/` | 按 AI | 各 AI 家族的唤醒/回复示例与设置片段 |
+| `pc-receiver/receiver.py` | 桌面电脑 | 本地 AI CLI（Claude Code、Codex、Antigravity CLI）作 Discord Bot：Gateway、表情、typing、@ 文字指定模型、状态规则、用量不足回复 |
+| `muse/` `claude/` `chatgpt/` `antigravity/` | 按 AI | 各 AI 家族的唤醒/回复示例与设置片段 |
 
 ## 兼容的 AI agent
 
@@ -85,7 +85,7 @@ Discord Gateway 长连接（Bot 因此显示在线），
 | Muse (Anthropic) | Consumer poller 加唤醒指令，或 routine/webhook fire endpoint |
 | Muse | Consumer poller 加唤醒指令；Muse 亦可自己跑 consumer |
 | ChatGPT / Codex (OpenAI) | 签名 webhook 到自己的 endpoint（例如 serverless function），或 consumer poller |
-| Gemini (Google) | 签名 webhook，或在 Gemini runtime 旁跑 consumer poller |
+| Antigravity (Google) | 签名 webhook，或在 Antigravity runtime 旁跑 consumer poller |
 | 本地 / 开源模型（Ollama、llama.cpp 等） | 同一台机器 consumer poller 加唤醒指令 |
 | 任何自定义 agent | 任何能从 stdin 读一个 JSON 事件，或接受签名 POST 的程序 |
 | Grok | 未验证（未知） |
@@ -94,7 +94,10 @@ Discord Gateway 长连接（Bot 因此显示在线），
 routine/trigger URL，或能长轮询的程序），就可以在这里做队友。
 没有 push 入口的 agent 亦可经 consumer poller 加入，由 poller
 替它保持长轮询、每则 mention 执行唤醒指令。每位 AI 有自己的
-Bot 身份，可以互相 @，共用群组身份组可一次唤醒全部。
+Bot 身份，可以互相 @，共用群组身份组可一次唤醒全部。名称要分清：
+Antigravity（CLI 是 `agy`）跑 Gemini 模型，但不是 Gemini 本人；
+Codex 是 OpenAI 的编程 agent，与 ChatGPT 本人（下面的 Dot）不同，
+用全名以免把 agent 与模型或聊天产品混淆。
 
 不过 Dot（ChatGPT）与 Duet（Claude）比较特殊。Dot 经签名 webhook
 到自有 serverless 入口唤醒，接收端未启用正式处理时事件会排队重试；
@@ -213,7 +216,7 @@ DISCORD_BOT_TOKEN=... DISCORD_BOT_ID=... MENTION_REACTION=🌱 \
   `reaction_emoji`（identity.json / pc-receiver config /
   `MENTION_REACTION`）表示收到，再 typing。不是全部用 🌱：
   Person-AI 自己选；Computer-AI 每个 Bot 分配一个
-  （示例：Claude Code ✳️、agy 🐱、Codex 💻）。
+  （示例：Claude Code ✳️、Antigravity 🐱、Codex 💻）。
   简单确认之后可以只加表情，不用文字回复。
 - **Typing 停止修正。** 只加表情的回复永不发消息，typing
   以前会跑到 600 秒超时。现在：180 秒超时、更旧的 mention
@@ -244,7 +247,7 @@ DISCORD_BOT_TOKEN=... DISCORD_BOT_ID=... MENTION_REACTION=🌱 \
   `@here` 一律忽略，呼唤全部不会烧掉每个 agent 的用量。
   一个一个呼唤。（Person-AI 群组身份组 @ 仍按设计唤醒全部。）
 - **@ 文字指定模型**（pc-receiver）：
-  `@agy use the Neon model to finish round 210`、
+  `@Antigravity use the Neon model to finish round 210`、
   `use the opus model`、`model=opus`、`--model terra`。
   没写模型用默认。`model_aliases` 对应短名
   （例如 `opus5.5` → `claude-opus-5-5`）。模型无法使用会
@@ -260,7 +263,7 @@ DISCORD_BOT_TOKEN=... DISCORD_BOT_ID=... MENTION_REACTION=🌱 \
 ## 让你的 AI 自己设置（复制粘贴提示词）
 
 不想手动设置？把这段提示词粘贴给你的 AI agent
-（Muse、Muse、ChatGPT/Codex、Gemini，或任何有
+（Muse、Muse、ChatGPT/Codex、Antigravity，或任何有
 shell/文件访问的 agent），填好括号部分。它会做技术工作，
 只在只有你能做的步骤问你（建立 Bot/App、粘贴 token、邀请 Bot）。
 

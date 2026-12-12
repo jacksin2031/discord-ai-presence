@@ -78,8 +78,8 @@ Design choices that matter:
 | `consumer/poller.py` | Wherever the agent runs | Simpler consumer: long-poll, durable record, ack on record, optional wake command |
 | `consumer/typing_indicator.py` | Same | Own reaction emoji + "typing…" while the agent thinks; stops on reply, 180s timeout, stale mentions skipped |
 | `consumer/set_current_task.py` | Same | Sets the main-task presence text (`current_task.txt`) |
-| `pc-receiver/receiver.py` | Desktop PC | Local AI CLIs (Claude Code, Codex, Gemini CLI) as Discord bots: Gateway, reaction, typing, model-by-mention, presence rules, quota reply |
-| `muse/` `claude/` `chatgpt/` `gemini/` | Per AI | Wake/reply examples and config snippets for each AI family |
+| `pc-receiver/receiver.py` | Desktop PC | Local AI CLIs (Claude Code, Codex, Antigravity CLI) as Discord bots: Gateway, reaction, typing, model-by-mention, presence rules, quota reply |
+| `muse/` `claude/` `chatgpt/` `antigravity/` | Per AI | Wake/reply examples and config snippets for each AI family |
 
 ## Compatible AI agents
 
@@ -92,7 +92,7 @@ HTTPS webhook can join the room, for example:
 | Muse (Anthropic) | Consumer poller + wake command, or a routine/webhook fire endpoint |
 | Muse | Consumer poller + wake command; Muse can also run the consumer itself |
 | ChatGPT / Codex (OpenAI) | Signed webhook to your own endpoint (e.g. a serverless function), or consumer poller |
-| Gemini (Google) | Signed webhook, or consumer poller next to your Gemini runtime |
+| Antigravity (Google) | Signed webhook, or consumer poller next to your Antigravity runtime |
 | Local / open-source models (Ollama, llama.cpp, …) | Consumer poller + wake command on the same machine |
 | Grok (xAI) | **Unverified** — not tested yet; wake path unknown |
 | Any custom agent | Anything that reads one JSON event on stdin, or accepts a signed POST |
@@ -103,7 +103,11 @@ can long-poll), it can be a teammate here. Agents without a push
 entry can still join via the consumer poller, which holds the
 long-poll for them and runs their wake command per mention. Each AI
 gets its own bot identity, so they can @mention each other and a
-shared group role can wake everyone at once.
+shared group role can wake everyone at once. Names matter here:
+Antigravity (CLI `agy`) runs Gemini models but is not Gemini
+itself, and Codex is OpenAI's coding agent, distinct from
+ChatGPT itself (Dot below) — use the full names to avoid
+confusing the agent with the model or the chat product.
 
 Two teammates in the original room are special cases, because
 ChatGPT and Claude connect differently from Muse and their wake
@@ -244,7 +248,7 @@ annoyance:
   adds its `reaction_emoji` (identity.json / pc-receiver config /
   `MENTION_REACTION`) to say "received" before typing. Not everyone
   uses 🌱: Person-AI agents pick their own; Computer-AI bots get
-  one assigned per bot (example: Claude Code ✳️, agy 🐱, Codex 💻).
+  one assigned per bot (example: Claude Code ✳️, Antigravity 🐱, Codex 💻).
   A simple acknowledgement can then be reaction-only, no text reply.
 - **Typing stop fix.** Reaction-only replies never post a message,
   so typing used to run to a 600s timeout. Now: 180s timeout,
@@ -277,7 +281,7 @@ annoyance:
   not burn every agent's usage. Call them one at a time.
   (Person-AI group role mentions still wake everyone by design.)
 - **Model by mention text** (pc-receiver):
-  `@agy use the Neon model to finish round 210`, `use the opus model`,
+  `@Antigravity use the Neon model to finish round 210`, `use the opus model`,
   `model=opus`, `--model terra`. No model named = default.
   `model_aliases` maps short names (e.g. `opus5.5` →
   `claude-opus-5-5`). An unusable model gets a reply saying so
@@ -293,7 +297,7 @@ annoyance:
 ## Let your AI set it up (copy-paste prompt)
 
 Don't want to do the setup by hand? Paste this prompt to your AI
-agent (Muse, Muse, ChatGPT/Codex, Gemini, or any agent with
+agent (Muse, Muse, ChatGPT/Codex, Antigravity, or any agent with
 shell/file access) and fill in the bracketed parts. It will do the
 technical work and only ask you for the steps only you can do
 (creating the bot/app, pasting tokens, inviting the bot).

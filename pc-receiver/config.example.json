@@ -57,10 +57,10 @@
       ]
     },
     {
-      "key": "gemini-cli",
-      "name": "Gemini",
+      "key": "antigravity",
+      "name": "Antigravity",
       "cli": [
-        "gemini",
+        "agy",
         "--model",
         "gemini-2.5-flash",
         "-p"
@@ -73,7 +73,6 @@
       "cli_model_flag": "--model",
       "model_aliases": {},
       "console_process_names": [
-        "gemini",
         "agy"
       ]
     }

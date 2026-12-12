@@ -1,0 +1,13 @@
+{
+  "key": "antigravity",
+  "name": "Antigravity",
+  "cli": [
+    "agy",
+    "--model",
+    "gemini-2.5-flash",
+    "-p"
+  ],
+  "discord": true,
+  "discord_token": "",
+  "mention_keywords": []
+}

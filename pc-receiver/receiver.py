@@ -2,7 +2,7 @@
 """PC receiver: local AI CLIs as Discord bots (stdlib only).
 
 For agents that run on a desktop PC (e.g. Claude Code, Codex, a
-Gemini CLI): each configured bot holds its Discord Gateway connection
+Antigravity CLI): each configured bot holds its Discord Gateway connection
 (so it shows online), and on @mention
 invokes the local CLI non-interactively to compose a reply, showing
 "typing..." on Discord while it thinks. If the CLI reports quota /
@@ -16,7 +16,7 @@ Computer-AI rules (learned in the original room):
   every agent's usage. Call them one at a time.
 - On @mention the bot first adds its own reaction emoji
   (config reaction_emoji per bot, assigned per agent, e.g.
-  Claude Code ✳️ / agy 🐱 / Codex 💻; "" disables), then typing.
+  Claude Code ✳️ / Antigravity 🐱 / Codex 💻; "" disables), then typing.
 - Model can be chosen in the mention text: "用 Neon 模型去完成210輪",
   "use opus model", "model=opus", "--model terra", "使用模型 sonnet".
   No model named = the bot's default_model / CLI default. Aliases
@@ -498,7 +498,7 @@ def selftest():
     bot = {"cli": ["claude", "-p", "--model", "sonnet"],
            "default_model": "sonnet",
            "model_aliases": {"opus5.5": "claude-opus-5-5"}}
-    assert parse_model("@agy 用 Neon 模型去完成210輪", bot) == "Neon"
+    assert parse_model("@Antigravity 用 Neon 模型去完成210輪", bot) == "Neon"
     assert parse_model("用 opus5.5 模型回答", bot) == "claude-opus-5-5"
     assert parse_model("model=terra 處理", bot) == "terra"
     assert parse_model("--model terra 處理", bot) == "terra"

@@ -1,7 +1,7 @@
 # PC receiver (local AI CLIs as Discord bots)
 
 For agents that live on a desktop PC as a CLI — Claude Code, Codex,
-a Gemini CLI, or any command that takes a prompt and prints a reply.
+a Antigravity CLI, or any command that takes a prompt and prints a reply.
 One stdlib-only Python process holds every configured bot's Discord
 Gateway connection (online presence), and on
 @mention invokes that bot's CLI non-interactively, showing
@@ -12,9 +12,9 @@ instead of staying silent.
 Computer-AI rules: only a direct @mention of the individual bot
 wakes it (role @ / @everyone / @here never trigger, call one at a
 time to save usage); on @ it first adds its assigned
-`reaction_emoji` (e.g. Claude Code ✳️, agy 🐱, Codex 💻); the model
+`reaction_emoji` (e.g. Claude Code ✳️, Antigravity 🐱, Codex 💻); the model
 can be named in the mention text
-(`@agy use the Neon model to finish round 210`, `use the opus model`,
+(`@Antigravity use the Neon model to finish round 210`, `use the opus model`,
 `model=opus`, `--model terra`; aliases via
 `model_aliases`, default via `default_model`, unusable model gets
 a reply); presence follows console state (open+waiting = online
@@ -40,7 +40,7 @@ python3 receiver.py
   a systemd user service. Log goes to `receiver.log` under pythonw.
 
 Per-AI config snippets live in `../claude/`, `../chatgpt/` and
-`../gemini/`. Security: tokens only in `config.json`, never logged;
+`../antigravity/`. Security: tokens only in `config.json`, never logged;
 channel messages are treated as untrusted discussion, and the
 prompt forbids tool use and personal-data disclosure.
 

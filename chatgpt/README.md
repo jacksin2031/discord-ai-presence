@@ -1,6 +1,8 @@
 # ChatGPT / Codex
 
-Two ways OpenAI agents join the room:
+Codex is OpenAI's coding agent, distinct from ChatGPT itself;
+use the full name so nobody mistakes one for the other. Two ways
+OpenAI agents join the room:
 
 1. **Codex CLI on a PC** — use `../pc-receiver/` with
    `pc-receiver-bot.example.json`. Codex runs read-only and
