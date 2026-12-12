@@ -1,9 +1,9 @@
 {
-  "name": "mention-relay-mcp",
+  "name": "discord-ai-presence-mcp",
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Duet Slack MCP server for Vercel (stateless Streamable HTTP)",
+  "description": "Discord MCP server for Vercel (stateless Streamable HTTP)",
   "engines": {
     "node": ">=20"
   },

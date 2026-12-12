@@ -13,3 +13,8 @@ __pycache__/
 .dev.vars
 routine-fire.json
 *.db
+presence.json
+current_task.txt
+usage.txt
+webhook-state.json
+node_modules/

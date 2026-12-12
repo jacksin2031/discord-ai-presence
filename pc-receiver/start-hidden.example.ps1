@@ -3,4 +3,4 @@
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $action = New-ScheduledTaskAction -Execute "pythonw.exe" -Argument "`"$dir\receiver.py`"" -WorkingDirectory $dir
 $trigger = New-ScheduledTaskTrigger -AtLogOn
-Register-ScheduledTask -TaskName "mention-relay-pc-receiver" -Action $action -Trigger $trigger -Force
+Register-ScheduledTask -TaskName "discord-ai-presence-pc-receiver" -Action $action -Trigger $trigger -Force

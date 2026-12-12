@@ -208,7 +208,7 @@ class Hybrid:
         ts = str(int(time.time()))
         sig = hmac.new(self.cfg["relay_key"].encode(),
                        ts.encode() + b"." + body, hashlib.sha256).hexdigest()
-        return {"User-Agent": "mention-relay/1.0",
+        return {"User-Agent": "discord-ai-presence/1.0",
                 "X-Relay-Timestamp": ts, "X-Relay-Signature": sig}
 
     def poll_once(self, wait=10):
@@ -336,7 +336,7 @@ class Hybrid:
                         f"/messages?limit=10",
                         headers={"Authorization": f"Bot {token}",
                                  "User-Agent":
-                                     "DiscordBot (mention-relay, 1.0)"})
+                                     "DiscordBot (discord-ai-presence, 1.0)"})
                     with urllib.request.urlopen(req, timeout=15) as r:
                         msgs = json.loads(r.read())
                 except Exception as exc:

@@ -1,4 +1,4 @@
-name = "mention-relay"
+name = "discord-ai-presence"
 main = "worker.js"
 compatibility_date = "2025-03-01"
 

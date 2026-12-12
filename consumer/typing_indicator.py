@@ -44,7 +44,7 @@ def call(method, path):
         API + path, data=b"" if method == "POST" else None, method=method,
         headers={"Content-Type": "application/json",
                  "Authorization": f"Bot {TOKEN}",
-                 "User-Agent": "DiscordBot (mention-relay, 1.0)"})
+                 "User-Agent": "DiscordBot (discord-ai-presence, 1.0)"})
     with urllib.request.urlopen(req, timeout=30) as r:
         if r.status == 204:
             return {"ok": True, "status": 204}
@@ -120,7 +120,7 @@ def main():
                     continue
                 mid = str(d.get("message_id", ""))
                 channel = str(d.get("channel", ""))
-                # Slack mentions have non-numeric ids; typing is Discord-only.
+                # Non-numeric ids are not Discord snowflakes; skip.
                 if not mid.isdigit() or not channel.isdigit() or mid in seen:
                     continue
                 if str(d.get("from_user", "")) == BOT_ID:

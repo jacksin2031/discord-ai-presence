@@ -34,7 +34,7 @@ export default {
 
     // TODO: wake your agent with {identity, platform, channel_id,
     // message_id, mention_type}; fetch message context with your
-    // Discord/Slack bot token; reply @-mentioning the sender.
+    // Discord bot token; reply @-mentioning the sender.
     // Return 503 while your agent side is disabled: the receiver
     // queues and retries with backoff, so nothing is lost.
     return Response.json({ ok: true, queued: true });

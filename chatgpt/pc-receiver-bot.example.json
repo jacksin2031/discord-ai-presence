@@ -1,11 +1,19 @@
 {
   "key": "codex",
   "name": "Codex",
-  "cli": ["codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--color", "never"],
-  "slack_mode": "poll",
-  "slack_bot_token": "",
-  "slack_app_token": "",
+  "cli": [
+    "codex",
+    "exec",
+    "--sandbox",
+    "read-only",
+    "--skip-git-repo-check",
+    "--ephemeral",
+    "--color",
+    "never"
+  ],
   "discord": true,
   "discord_token": "",
-  "mention_keywords": ["codex"]
+  "mention_keywords": [
+    "codex"
+  ]
 }

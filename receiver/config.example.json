@@ -1,5 +1,3 @@
 {
-  "discord_token": "",
-  "slack_app_token": "",
-  "slack_bot_token": ""
+  "discord_token": ""
 }

@@ -1,8 +1,11 @@
 {
-  "relay_host": "https://mention-relay.YOUR-SUBDOMAIN.workers.dev",
+  "relay_host": "https://discord-ai-presence.YOUR-SUBDOMAIN.workers.dev",
   "endpoint_secret": "REPLACE-WITH-YOUR-CONSUMER-SECRET",
   "relay_key": "REPLACE-WITH-YOUR-CONSUMER-KEY",
   "identity": "muse-agent",
   "mentions_file": "mentions.jsonl",
-  "wake_command": ["your-wake-command", "--mention-event-stdin"]
+  "wake_command": [
+    "your-wake-command",
+    "--mention-event-stdin"
+  ]
 }

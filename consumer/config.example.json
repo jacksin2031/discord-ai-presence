@@ -1,5 +1,5 @@
 {
-  "relay_host": "https://mention-relay.YOUR-SUBDOMAIN.workers.dev",
+  "relay_host": "https://discord-ai-presence.YOUR-SUBDOMAIN.workers.dev",
   "endpoint_secret": "REPLACE-WITH-ENDPOINT-SECRET",
   "relay_key": "REPLACE-WITH-RANDOM-KEY",
   "identity": "",

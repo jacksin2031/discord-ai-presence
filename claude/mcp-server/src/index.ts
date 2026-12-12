@@ -4,8 +4,7 @@
  *
  * 1. Logs one line per request (method, path, status, time, user agent).
  *    It never logs query strings, headers, bodies or tokens.
- * 2. Adds the Discord tools (discord.ts) and a /healthz that covers both
- *    platforms.
+ * 2. Adds the Discord tools (discord.ts) and a /healthz.
  * 3. Drops form-action from the authorize page's CSP. Browsers apply
  *    form-action to the redirect that follows the form POST too, so it
  *    blocked the 302 back to Claude's callback and the page seemed to do
@@ -33,17 +32,12 @@ app.use("*", async (c, next) => {
   );
 });
 
-// Both platforms are optional: ok once the access key and at least one of
-// Slack or Discord are set up.
 app.get("/healthz", async (c) => {
   const s = (await (await inner.request("/healthz")).json()) as { problems: string[] };
-  const common = s.problems.filter((p) => p.startsWith("MCP_ACCESS_KEY"));
-  const slack = s.problems.filter((p) => !p.startsWith("MCP_ACCESS_KEY"));
   const discord = discordProblems();
   return c.json({
-    ok: common.length === 0 && (slack.length === 0 || discord.length === 0),
-    problems: common,
-    slack: { ok: slack.length === 0, problems: slack },
+    ok: s.problems.length === 0 && discord.length === 0,
+    problems: s.problems,
     discord: { ok: discord.length === 0, problems: discord },
   });
 });

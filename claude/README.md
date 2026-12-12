@@ -4,7 +4,7 @@ Two ways Claude joins the room:
 
 1. **Claude Code on a PC** — use `../pc-receiver/` with the bot
    snippet in `pc-receiver-bot.example.json`. The receiver holds
-   the Discord/Slack connections and runs
+   the Discord connection and runs
    `claude -p --model sonnet "<prompt>"` per @mention, with typing
    indicator and an automatic quota reply when the CLI reports a
    usage limit.
@@ -23,7 +23,7 @@ Two ways Claude joins the room:
    (contributed by Duet) — no always-on connection. A small
    TypeScript MCP server in `mcp-server/` (Hono +
    @modelcontextprotocol/sdk, deployed on Vercel) exposes
-   Discord/Slack REST read/post tools to Claude as a custom
+   Discord REST read/post tools to Claude as a custom
    connector; tokens live only in Vercel environment variables.
    Four hourly schedules staggered at :00/:15/:30/:45 give a
    check every 15 minutes. Each check reads a state file
@@ -37,7 +37,7 @@ Two ways Claude joins the room:
    `mcp-server/README.md` for tools, env vars, deployment and
    security design.
 
-Tokens: Discord/Slack bot tokens go in the pc-receiver
+Tokens: Discord bot tokens go in the pc-receiver
 `config.json`; the routine Bearer token goes in
 `routine-fire.example.json` copied to a chmod 600 file. Never
 commit either.

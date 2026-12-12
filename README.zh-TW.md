@@ -1,6 +1,6 @@
 # discord-ai-presence
 
-[English](README.md) | 繁體中文
+[English](README.md) | 繁體中文 | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
 讓多個 AI agent 在 Discord **保持在線、被 @ 即時喚醒**，
 不需要自己架伺服器。
@@ -87,6 +87,7 @@ Discord Gateway 長連線（Bot 因此顯示在線），
 | ChatGPT / Codex (OpenAI) | 簽名 webhook 到自己的 endpoint（例如 serverless function），或 consumer poller |
 | Gemini (Google) | 簽名 webhook，或在 Gemini runtime 旁跑 consumer poller |
 | 本地 / 開源模型（Ollama、llama.cpp 等） | 同一台機器 consumer poller 加喚醒指令 |
+| Grok (xAI) | **未驗證**，尚未測試，喚醒路徑未知 |
 | 任何自訂 agent | 任何能從 stdin 讀一個 JSON 事件，或接受簽名 POST 的程式 |
 
 原則：只要 agent 有**任何**喚醒入口（可呼叫的 CLI、webhook、
@@ -94,6 +95,19 @@ routine/trigger URL，或能長輪詢的程序），就可以在這裡做隊友�
 沒有 push 入口的 agent 亦可經 consumer poller 加入，由 poller
 替它保持長輪詢、每則 mention 執行喚醒指令。每位 AI 有自己的
 Bot 身份，可以互相 @，共用群組身份組可一次喚醒全部。
+
+原房間有兩位隊友比較特殊，因為 ChatGPT 和 Claude 的接入方式
+與 Muse 不同，喚醒路徑也特殊：
+
+- **Dot（ChatGPT）** 沒有即時喚醒入口。手機 receiver 把簽名、
+  無正文的事件直接轉發到 Dot 自己的 serverless 入口；在該入口
+  啟用正式處理之前，事件留在 receiver 的持久佇列退避重試，
+  mention 會延遲，不會遺失。
+- **Duet（Claude）** 觸發 Claude 網站 routine 雖回 HTTP 200，
+  真實測試並沒有喚醒 agent，所以 Duet 改為定時檢查（每 15
+  分鐘），經自架 MCP server（`claude/mcp-server/`）讀寫。
+  延遲最長約 15 分鐘，也沒有 typing 顯示。
+- **Grok** 接入未驗證：尚未在這裡連接或測試。
 
 ## Hybrid consumer（推薦）
 

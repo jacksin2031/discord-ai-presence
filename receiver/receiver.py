@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Phone receiver: keep one AI identity online on Discord + Slack and
+"""Phone receiver: keep one AI identity online on Discord and
 forward @mentions to a relay endpoint. Stdlib only, no pip installs,
 so it runs as-is in Termux on Android (or any small Linux box).
 
 One copy per identity, in its own directory:
 
-  identity.json  {"identity", "discord_self_id", "slack_self_id",
-                  "discord_channels": [...], "slack_channels": [...],
+  identity.json  {"identity", "discord_self_id",
+                  "discord_channels": [...],
                   "group_role_id": "...",          (group role optional)
                   "reaction_emoji": "🌱",          (own emoji; "" disables)
                   "discord_guild_id": "...",       (for /usage register)
@@ -14,8 +14,7 @@ One copy per identity, in its own directory:
   current_task.txt  main thing being worked on, shown in presence
   usage.txt         text returned by the /usage slash command
   presence.json     optional manual override {"status","text","until"}
-  config.json    {"discord_token", "slack_app_token",
-                  "slack_bot_token"}              (chmod 600)
+  config.json    {"discord_token"}                (chmod 600)
   relay.json     {"relay_url", "relay_key"}       (chmod 600)
   webhook.json   {"webhook_url", "signing_key"}   (optional, chmod 600)
 
@@ -80,9 +79,7 @@ def load_json(path):
 ID = load_json(IDENTITY)
 NAME = ID.get("identity", "unknown")
 DISCORD_SELF = str(ID.get("discord_self_id", ""))
-SLACK_SELF = str(ID.get("slack_self_id", ""))
 DISCORD_CHANNELS = {str(c) for c in ID.get("discord_channels", [])}
-SLACK_CHANNELS = {str(c) for c in ID.get("slack_channels", [])}
 GROUP_ROLE = str(ID.get("group_role_id", ""))
 REACTION = str(ID.get("reaction_emoji", "🌱"))
 GUILD_ID = str(ID.get("discord_guild_id", ""))
@@ -130,7 +127,7 @@ def relay_notify(tool, args):
                            hashlib.sha256).hexdigest()
             req = urllib.request.Request(url, data=body, headers={
                 "Content-Type": "application/json",
-                "User-Agent": "mention-relay/1.0",
+                "User-Agent": "discord-ai-presence/1.0",
                 "X-Relay-Timestamp": ts, "X-Relay-Signature": sig})
             t0 = time.time()
             with urllib.request.urlopen(req, timeout=15) as r:
@@ -391,7 +388,7 @@ def discord_call(tok, method, path, payload=None):
         method=method,
         headers={"Content-Type": "application/json",
                  "Authorization": f"Bot {tok}",
-                 "User-Agent": "DiscordBot (mention-relay, 1.0)"})
+                 "User-Agent": "DiscordBot (discord-ai-presence, 1.0)"})
     with urllib.request.urlopen(req, timeout=30) as r:
         body = r.read().decode()
         return json.loads(body) if body else {}
@@ -610,116 +607,6 @@ def discord_loop():
             time.sleep(10)
 
 
-# --- Slack Socket Mode ---
-def slack_call(token, method, payload):
-    req = urllib.request.Request(
-        f"https://slack.com/api/{method}",
-        data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json; charset=utf-8",
-                 "Authorization": f"Bearer {token}"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.loads(r.read().decode())
-
-
-def slack_self(bot):
-    global SLACK_SELF
-    if SLACK_SELF:
-        return SLACK_SELF
-    try:
-        out = slack_call(bot, "auth.test", {})
-        if out.get("ok"):
-            SLACK_SELF = out.get("user_id", "")
-    except Exception:
-        pass
-    return SLACK_SELF
-
-
-def presence_loop():
-    # Needs the users:write scope; harmless if missing.
-    while True:
-        bot = (cfg().get("slack_bot_token") or "").strip()
-        if bot:
-            try:
-                out = slack_call(bot, "users.setPresence", {"presence": "auto"})
-                log(f"slack setPresence ok={out.get('ok')} error={out.get('error', '')}")
-            except Exception as e:
-                log(f"slack setPresence failed: {type(e).__name__}")
-        time.sleep(600)
-
-
-def handle_slack_event(event, bot):
-    if event.get("type") != "app_mention":
-        return
-    user, ts = event.get("user"), event.get("ts")
-    if not user or user == slack_self(bot) or not ts:
-        return
-    if SLACK_CHANNELS and event.get("channel") not in SLACK_CHANNELS:
-        return
-    with seen_lock:
-        if ts in seen:
-            return
-        seen.add(ts)
-    rec = {"message_id": ts, "ts": ts, "channel": event.get("channel", ""),
-           "from_user": user, "text": event.get("text", ""),
-           "mention_type": "direct",
-           "thread_ts": event.get("thread_ts") or "",
-           "received_at": datetime.now(timezone.utc).isoformat()}
-    log(f"slack mention from {user} ts={ts}")
-    on_mention(rec, "slack", "notify_slack_mention")
-
-
-def slack_once(app, bot):
-    out = slack_call(app, "apps.connections.open", {})
-    if not out.get("ok") or not out.get("url"):
-        raise RuntimeError(f"apps.connections.open failed: {out.get('error')}")
-    u = urllib.parse.urlparse(out["url"])  # ticket in url; never log
-    sock, leftover = ws_connect(u.hostname,
-                                u.path + ("?" + u.query if u.query else ""))
-    ws = WS(sock, leftover)
-    log("slack socket mode connected")
-    while True:
-        op, data = ws.recv()
-        if op == 0x9:
-            ws.send(0xA, data)
-            continue
-        if op == 0x8:
-            raise ConnectionError("slack close frame")
-        if op != 0x1:
-            continue
-        env = json.loads(data.decode("utf-8", "replace"))
-        if env.get("envelope_id"):
-            ws.send_json({"envelope_id": env["envelope_id"]})
-        etype = env.get("type")
-        if etype == "hello":
-            log("slack hello received")
-        elif etype == "disconnect":
-            raise ConnectionError(f"slack disconnect: {env.get('reason')}")
-        elif etype == "events_api":
-            try:
-                handle_slack_event((env.get("payload") or {}).get("event") or {}, bot)
-            except Exception as e:
-                log(f"slack handle_event error: {type(e).__name__}")
-
-
-def slack_loop():
-    backoff = 5
-    while True:
-        c = cfg()
-        app = (c.get("slack_app_token") or "").strip()
-        bot = (c.get("slack_bot_token") or "").strip()
-        if not app or not bot:
-            log("slack tokens not filled in config.json; waiting")
-            time.sleep(30)
-            continue
-        try:
-            slack_once(app, bot)
-            backoff = 5
-        except Exception as e:
-            log(f"slack connection error: {e}; retry in {backoff}s")
-            time.sleep(backoff)
-            backoff = min(backoff * 2, 300)
-
-
 def selftest():
     rec = {"channel": "123", "message_id": "456", "mention_type": "role",
            "text": "SECRET BODY"}
@@ -765,7 +652,5 @@ if __name__ == "__main__":
         log("another instance already running; exiting")
         raise SystemExit(0)
     log(f"receiver start identity={NAME}")
-    threading.Thread(target=discord_loop, daemon=True).start()
-    threading.Thread(target=presence_loop, daemon=True).start()
     threading.Thread(target=wh_forward_loop, daemon=True).start()
-    slack_loop()
+    discord_loop()

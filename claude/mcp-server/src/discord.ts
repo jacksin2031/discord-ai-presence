@@ -3,8 +3,8 @@
  *
  * mcp.ts builds a fresh McpServer per request and then calls connect().
  * installDiscordTools() hooks McpServer.prototype.connect so every server gets
- * the discord_* tools registered just before it connects, without touching
- * the Slack code in mcp.ts.
+ * the discord_* tools registered just before it connects; mcp.ts only
+ * provides the OAuth / MCP plumbing.
  *
  * - The bot token lives only in DISCORD_BOT_TOKEN. No tool returns it and
  *   nothing logs it.

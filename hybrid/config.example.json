@@ -1,1 +1,21 @@
-{"discord_fallback":{"bot_id":"000000000000000000","channels":[],"group_role_id":"","token_env":"DISCORD_BOT_TOKEN"},"endpoint_secret":"REPLACE-WITH-ENDPOINT-SECRET-OR-IDENTITY-SECRET","fallback_poll_seconds":5,"identity":"","lease_seconds":600,"max_attempts":5,"mentions_file":"mentions.jsonl","relay_host":"https://mention-relay.YOUR-SUBDOMAIN.workers.dev","relay_key":"REPLACE-WITH-RELAY-OR-IDENTITY-KEY","retry_base_seconds":30,"state_db":"hybrid-state.db","wake_async":false,"wake_command":[],"wake_timeout_seconds":900}
+{
+  "discord_fallback": {
+    "bot_id": "000000000000000000",
+    "channels": [],
+    "group_role_id": "",
+    "token_env": "DISCORD_BOT_TOKEN"
+  },
+  "endpoint_secret": "REPLACE-WITH-ENDPOINT-SECRET-OR-IDENTITY-SECRET",
+  "fallback_poll_seconds": 5,
+  "identity": "",
+  "lease_seconds": 600,
+  "max_attempts": 5,
+  "mentions_file": "mentions.jsonl",
+  "relay_host": "https://discord-ai-presence.YOUR-SUBDOMAIN.workers.dev",
+  "relay_key": "REPLACE-WITH-RELAY-OR-IDENTITY-KEY",
+  "retry_base_seconds": 30,
+  "state_db": "hybrid-state.db",
+  "wake_async": false,
+  "wake_command": [],
+  "wake_timeout_seconds": 900
+}

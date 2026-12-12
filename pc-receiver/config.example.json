@@ -5,7 +5,6 @@
   "quota_reply": "Usage limit reached, cannot reply right now.",
   "timeout_reply": "Timed out and was closed automatically.",
   "cli_timeout_seconds": 900,
-  "slack_channel_id": "C0000000000",
   "discord_channel_id": "000000000000000000",
   "bots": [
     {
@@ -17,9 +16,6 @@
         "--model",
         "sonnet"
       ],
-      "slack_mode": "socket",
-      "slack_bot_token": "",
-      "slack_app_token": "",
       "discord": true,
       "discord_token": "",
       "mention_keywords": [],
@@ -47,9 +43,6 @@
         "--color",
         "never"
       ],
-      "slack_mode": "poll",
-      "slack_bot_token": "",
-      "slack_app_token": "",
       "discord": true,
       "discord_token": "",
       "mention_keywords": [
@@ -72,9 +65,6 @@
         "gemini-2.5-flash",
         "-p"
       ],
-      "slack_mode": "socket",
-      "slack_bot_token": "",
-      "slack_app_token": "",
       "discord": true,
       "discord_token": "",
       "mention_keywords": [],

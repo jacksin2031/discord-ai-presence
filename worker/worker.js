@@ -1,7 +1,7 @@
 // Mention relay fixed entry (Cloudflare Worker).
 //
 // Phone receivers POST HMAC-signed MCP-style notify_mention /
-// notify_slack_mention here; agent-side consumers long-poll /poll and
+// agent-side consumers long-poll /poll and
 // POST /ack after durably writing each item. The queue lives in a
 // Durable Object. Notification only: no commands are executed.
 //
@@ -120,12 +120,12 @@ export default {
       if (method === "initialize") {
         result = { protocolVersion: (req.params || {}).protocolVersion || "2025-03-26",
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: "mention-relay-worker", version: "1.0.0" } };
+          serverInfo: { name: "discord-ai-presence-worker", version: "1.0.0" } };
       } else if (method === "ping") {
         result = {};
       } else if (method === "tools/call") {
         const name = (req.params || {}).name;
-        if (name !== "notify_mention" && name !== "notify_slack_mention")
+        if (name !== "notify_mention")
           return json({ jsonrpc: "2.0", id: rid,
             result: { content: [{ type: "text", text: "unknown tool" }], isError: true } });
         await stub.fetch("https://queue/enqueue", { method: "POST",

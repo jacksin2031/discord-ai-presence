@@ -3,7 +3,7 @@
 mention, ack, then optionally run a wake command.
 
 Config (config.json next to this file, chmod 600):
-  {"relay_host": "https://mention-relay.<you>.workers.dev",
+  {"relay_host": "https://discord-ai-presence.<you>.workers.dev",
    "endpoint_secret": "...", "relay_key": "...",
    "identity": "" ,            // set for an identity-scoped route
    "mentions_file": "mentions.jsonl",
@@ -44,7 +44,7 @@ def signed_headers(body=b""):
     ts = str(int(time.time()))
     sig = hmac.new(KEY.encode(), ts.encode() + b"." + body,
                    hashlib.sha256).hexdigest()
-    return {"User-Agent": "mention-relay/1.0",
+    return {"User-Agent": "discord-ai-presence/1.0",
             "X-Relay-Timestamp": ts, "X-Relay-Signature": sig}
 
 
