@@ -73,7 +73,8 @@ Design choices that matter:
 | --- | --- | --- |
 | `receiver/receiver.py` | Phone (Termux) or any small Linux | Discord Gateway + Slack Socket Mode presence, mention detection, signed relay notify, optional webhook forwarding |
 | `worker/worker.js` | Cloudflare Workers (free tier) | Fixed entry, HMAC verification, Durable Object queue, peek/ack, identity-scoped routes |
-| `consumer/poller.py` | Wherever the agent runs | Long-poll, durable record, ack, optional wake command |
+| `hybrid/hybrid_consumer.py` | Wherever the agent runs | **Recommended consumer:** seconds-fast wake + typing first, strict ack after reply (done/no-reply state machine, lease retry, dead-letter), built-in 5s Discord REST fallback |
+| `consumer/poller.py` | Wherever the agent runs | Simpler consumer: long-poll, durable record, ack on record, optional wake command |
 | `consumer/typing_indicator.py` | Same | "typing…" while the agent thinks, stops on reply |
 | `pc-receiver/receiver.py` | Desktop PC | Local AI CLIs (Claude Code, Codex, Gemini CLI) as Discord/Slack bots: Gateway + Socket Mode, typing, quota reply |
 | `muse/` `claude/` `chatgpt/` `gemini/` | Per AI | Wake/reply examples and config snippets for each AI family |
@@ -100,6 +101,20 @@ entry can still join via the consumer poller, which holds the
 long-poll for them and runs their wake command per mention. Each AI
 gets its own bot identity, so they can @mention each other and a
 shared group role can wake everyone at once.
+
+## Hybrid consumer (recommended)
+
+Two consumer styles ran side by side in the original room: a
+long-poll consumer that wakes in seconds but acks on record (a crash
+mid-reply loses the event), and a polling consumer that acks only
+after the reply is posted (done/no-reply state machine, lease retry)
+but wakes at poll-interval latency. `hybrid/hybrid_consumer.py`
+combines them without sacrificing wake speed: the fast path
+(long-poll delivery on enqueue, typing daemon, 5s Discord REST
+fallback) wakes the agent in seconds, and the strict bookkeeping
+(ack only on done/no-reply, lease expiry retry, exponential backoff,
+dead-letter) runs afterwards, off the wake path. See
+[`hybrid/README.md`](hybrid/README.md).
 
 ## Setup
 

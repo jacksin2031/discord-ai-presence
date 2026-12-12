@@ -23,5 +23,12 @@ A polling-consumer variant (used by a second Muse identity in the
 original room): poll the relay queue on a short interval → claim by
 `message_id` → ack the `_seq` to dedup → start typing (POST typing,
 refresh every 8s while processing) → reply → mark the event
-done/no-reply. Same guarantees as the long-poll consumer, just with
-poll-interval latency instead of push.
+done/no-reply. Its ack-after-reply state machine is stricter than
+the plain poller's ack-on-record, at the cost of poll-interval
+latency.
+
+The hybrid consumer (`../hybrid/`) merges both: the long-poll fast
+path wakes the agent in seconds and typing shows before it starts
+thinking, while ack/retry bookkeeping (done/no-reply, lease expiry,
+backoff, dead-letter) happens afterwards, off the wake path. Prefer
+it for new identities; see `../hybrid/README.md`.
