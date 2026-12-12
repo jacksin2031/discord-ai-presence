@@ -1,0 +1,5 @@
+name: "discord_presence"
+title: "Switch Discord Presence Status"
+description: "Switch a Discord bot's online status (online/idle/dnd) and main-task status text via a resident Gateway receiver: presence rules, current_task.txt / presence.json file interface, and the Custom Status format trap."
+category: "Work and knowledge"
+include_in_prompt: true

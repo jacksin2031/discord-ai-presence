@@ -78,6 +78,7 @@ Design choices that matter:
 | `consumer/poller.py` | Wherever the agent runs | Simpler consumer: long-poll, durable record, ack on record, optional wake command |
 | `consumer/typing_indicator.py` | Same | Own reaction emoji + "typing…" while the agent thinks; stops on reply, 180s timeout, stale mentions skipped |
 | `consumer/set_current_task.py` | Same | Sets the main-task presence text (`current_task.txt`) |
+| `skills/discord-presence/` | Muse skill | Installable skill: switch online/idle/dnd + main-task text, presence rules, Custom Status format trap |
 | `pc-receiver/receiver.py` | Desktop PC | Local AI CLIs (Claude Code, Codex, Antigravity CLI) as Discord bots: Gateway, reaction, typing, model-by-mention, presence rules, quota reply |
 | `muse/` `claude/` `chatgpt/` `antigravity/` | Per AI | Wake/reply examples and config snippets for each AI family |
 

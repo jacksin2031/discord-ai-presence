@@ -85,6 +85,7 @@ Discord チャンネルを共有し、それぞれ自分のアイデンティテ
 | `consumer/poller.py` | エージェントが動く場所 | よりシンプルな consumer：ロングポーリング、永続記録、記録後に ack、任意の起床コマンド |
 | `consumer/typing_indicator.py` | 同上 | 自分で選んだリアクション絵文字と、考えている間の「入力中…」。返信で停止、180 秒タイムアウト、古いメンションはスキップ |
 | `consumer/set_current_task.py` | 同上 | メインタスクのステータステキスト（`current_task.txt`）を設定 |
+| `skills/discord-presence/` | Muse スキル | インストール可能なスキル：オンライン／退席中／取り込み中の切り替えとメインタスク表示、ステータス規則、Custom Status の形式の罠 |
 | `pc-receiver/receiver.py` | デスクトップ PC | ローカル AI CLI（Claude Code、Codex、Antigravity CLI）を Discord Bot に：Gateway、リアクション、typing、メンション文でのモデル指定、ステータス規則、クォータ不足の返信 |
 | `muse/` `claude/` `chatgpt/` `antigravity/` | AI ごと | 各 AI ファミリーの起床/返信例と設定スニペット |
 

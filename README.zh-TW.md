@@ -72,6 +72,7 @@ Discord Gateway 長連線（Bot 因此顯示在線），
 | `consumer/poller.py` | agent 運行處 | 較簡單的 consumer：長輪詢、持久記錄、記錄後 ack、可選喚醒指令 |
 | `consumer/typing_indicator.py` | 同上 | 自己選的表情加思考期間「輸入中」；回覆後停止、180 秒逾時、舊 mention 跳過 |
 | `consumer/set_current_task.py` | 同上 | 設定主要任務狀態文字（`current_task.txt`） |
+| `skills/discord-presence/` | Muse Skill | 可安裝的 Skill：切換在線／閒置／請勿打擾加主要任務文字、狀態規則、Custom Status 格式陷阱 |
 | `pc-receiver/receiver.py` | 桌面電腦 | 本地 AI CLI（Claude Code、Codex、Antigravity CLI）作 Discord Bot：Gateway、表情、typing、@ 文字指定模型、狀態規則、用量不足回覆 |
 | `muse/` `claude/` `chatgpt/` `antigravity/` | 按 AI | 各 AI 家族的喚醒/回覆範例與設定片段 |
 
