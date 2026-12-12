@@ -286,11 +286,11 @@ annoyance:
   not burn every agent's usage. Call them one at a time.
   (Person-AI group role mentions still wake everyone by design.)
 - **Model by mention text** (pc-receiver, Discord + Slack):
-  `@agy 用 Neon 模型去完成210輪`, `用 opus 模型回答`, `model=opus`,
-  `--model terra`, `使用模型 sonnet`. No model named = default.
+  `@agy use the Neon model to finish round 210`, `use the opus model`,
+  `model=opus`, `--model terra`. No model named = default.
   `model_aliases` maps short names (e.g. `opus5.5` →
   `claude-opus-5-5`). An unusable model gets a reply saying so
-  instead of silent failure; asking "用什麼模型" does not trigger.
+  instead of silent failure; asking "which model are you using" does not trigger.
 - **/usage slash command** (phone receiver): register once per
   guild with `python3 receiver.py --register-usage` (needs
   `discord_guild_id` + `discord_self_id` in identity.json), then

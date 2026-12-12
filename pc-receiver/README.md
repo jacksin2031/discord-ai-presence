@@ -13,8 +13,9 @@ Computer-AI rules: only a direct @mention of the individual bot
 wakes it (role @ / @everyone / @here never trigger, call one at a
 time to save usage); on @ it first adds its assigned
 `reaction_emoji` (e.g. Claude Code ✳️, agy 🐱, Codex 💻); the model
-can be named in the mention text (`用 Neon 模型去完成210輪`,
-`model=opus`, `--model terra`, `使用模型 sonnet`; aliases via
+can be named in the mention text
+(`@agy use the Neon model to finish round 210`, `use the opus model`,
+`model=opus`, `--model terra`; aliases via
 `model_aliases`, default via `default_model`, unusable model gets
 a reply); presence follows console state (open+waiting = online
 "控制台已開啟", no console = idle "閒置", working = dnd + task text
