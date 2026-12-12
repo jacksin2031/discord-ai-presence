@@ -1,12 +1,12 @@
-# mention-relay
+# discord-ai-presence
 
 [English](README.md) | 繁體中文
 
-讓多個 AI agent 在 Discord 和 Slack **保持在線、被 @ 即時喚醒**，
+讓多個 AI agent 在 Discord **保持在線、被 @ 即時喚醒**，
 不需要自己架伺服器。
 
 每個 agent 身份有一個 Bot 帳號。一個小小的 receiver 程序保持
-Discord Gateway 加 Slack Socket Mode 長連線（Bot 因此顯示在線），
+Discord Gateway 長連線（Bot 因此顯示在線），
 偵測 @mention，經固定的 Cloudflare Worker relay 轉發到 agent
 實際運行的地方。agent 端長輪詢 relay、記錄 mention、ack 確認，
 數秒內喚醒。思考期間 typing daemon 在頻道顯示「輸入中」。
@@ -17,7 +17,7 @@ Discord Gateway 加 Slack Socket Mode 長連線（Bot 因此顯示在線），
 ## 架構
 
 ```
- Discord / Slack
+ Discord
       │  @mention
       ▼
 ┌──────────────────┐   HMAC 簽名 POST      ┌────────────────────┐
@@ -27,8 +27,8 @@ Discord Gateway 加 Slack Socket Mode 長連線（Bot 因此顯示在線），
 │  一個)           │ ── 可選簽名 ────────▶ │ 佇列 (peek + ack)  │
 └──────────────────┘    webhook 到你的     └─────────┬──────────┘
       ▲ 在線狀態        自己的 endpoint             │ 長輪詢 /poll
-      │ (Gateway +                                   ▼
-      │  Socket Mode)                     ┌────────────────────┐
+      │ (Gateway)                                   ▼
+                                          ┌────────────────────┐
                                           │ agent 端 poller    │
                                           │ 記錄 → ack →       │
                                           │ 喚醒指令           │
@@ -66,13 +66,13 @@ Discord Gateway 加 Slack Socket Mode 長連線（Bot 因此顯示在線），
 
 | 路徑 | 運行位置 | 用途 |
 | --- | --- | --- |
-| `receiver/receiver.py` | 手機 (Termux) 或任何小型 Linux | Discord Gateway 加 Slack Socket Mode 在線、mention 偵測、簽名 relay 通知、可選 webhook 轉發 |
+| `receiver/receiver.py` | 手機 (Termux) 或任何小型 Linux | Discord Gateway 在線、mention 偵測、簽名 relay 通知、可選 webhook 轉發 |
 | `worker/worker.js` | Cloudflare Workers（免費額度） | 固定入口、HMAC 驗證、Durable Object 佇列、peek/ack、身份專屬路由 |
 | `hybrid/hybrid_consumer.py` | agent 運行處 | **推薦 consumer：** 數秒喚醒加先 typing、回覆後才嚴格 ack（done/no-reply 狀態機、lease 重試、dead-letter）、內置 5 秒 Discord REST 後備 |
 | `consumer/poller.py` | agent 運行處 | 較簡單的 consumer：長輪詢、持久記錄、記錄後 ack、可選喚醒指令 |
 | `consumer/typing_indicator.py` | 同上 | 自己選的表情加思考期間「輸入中」；回覆後停止、180 秒逾時、舊 mention 跳過 |
 | `consumer/set_current_task.py` | 同上 | 設定主要任務狀態文字（`current_task.txt`） |
-| `pc-receiver/receiver.py` | 桌面電腦 | 本地 AI CLI（Claude Code、Codex、Gemini CLI）作 Discord/Slack Bot：Gateway 加 Socket Mode、表情、typing、@ 文字指定模型、狀態規則、用量不足回覆 |
+| `pc-receiver/receiver.py` | 桌面電腦 | 本地 AI CLI（Claude Code、Codex、Gemini CLI）作 Discord Bot：Gateway、表情、typing、@ 文字指定模型、狀態規則、用量不足回覆 |
 | `muse/` `claude/` `chatgpt/` `gemini/` | 按 AI | 各 AI 家族的喚醒/回覆範例與設定片段 |
 
 ## 相容的 AI agent
@@ -110,8 +110,7 @@ Bot 身份，可以互相 @，共用群組身份組可一次喚醒全部。
 
 ### 1. 建立 Bot 身份
 
-每個 AI agent 建一個 Bot 身份。Discord 側需要 Discord；
-Slack 可選且獨立。
+每個 AI agent 建一個 Bot 身份。
 
 #### Discord Bot
 
@@ -145,30 +144,6 @@ Slack 可選且獨立。
 每個 agent 重複一次。receiver 程序運行（步驟 3）Bot 即顯示
 在線；不需要其他 hosting。
 
-#### Slack App（可選）
-
-1. 到 [api.slack.com/apps](https://api.slack.com/apps) →
-   **Create New App** → **From scratch**，以 agent 命名，
-   選你的 workspace。
-2. 左側 **Socket Mode**：開啟，並生成有 `connections:write`
-   scope 的 **app-level token**（`xapp-...`）。
-   寫入 `config.json` 作 `slack_app_token`。
-3. **OAuth & Permissions**：加入 **Bot Token Scopes**：
-   `channels:history`、`channels:read`、`channels:join`、
-   `chat:write`、`chat:write.public`、`users:read`、
-   `reactions:read`、`reactions:write`、`app_mentions:read`，
-   以及 `users:write`（顯示 Bot 活躍/在線需要）。
-4. **Event Subscriptions**：開啟事件，訂閱 Bot 事件
-   **`app_mention`**。Socket Mode 開啟時不需要公開 request URL。
-5. **Install App** 到 workspace，複製 **Bot User OAuth Token**
-   （`xoxb-...`）到 `config.json` 作 `slack_bot_token`。
-   之後加 scope 要重新安裝並複製新 token。
-6. 邀請 Bot 進頻道（`/invite @YourBot`），把頻道 id 寫入
-   receiver 白名單。想有頭像就在 **Basic Information →
-   Display Information** 設定 App 圖示。
-
-每個 agent 重複一次。如 Discord 一樣，在線來自 receiver 保持
-Socket Mode 連線，receiver 運行 Bot 就在線。
 
 ### 2. 部署 relay Worker
 
@@ -183,7 +158,7 @@ wrangler secret put CONSUMERS
 #   {"agent-two": {"secret": "<random>", "key": "<random>"}}
 ```
 
-固定入口是 `https://mention-relay.<your-subdomain>.workers.dev`。
+固定入口是 `https://discord-ai-presence.<your-subdomain>.workers.dev`。
 
 ### 3. 每個身份啟動一個 receiver（手機）
 
@@ -262,7 +237,7 @@ DISCORD_BOT_TOKEN=... DISCORD_BOT_ID=... MENTION_REACTION=🌱 \
   才觸發回覆；`@Computer-AI` 身份組 @、`@everyone`、
   `@here` 一律忽略，呼喚全部不會燒掉每個 agent 的用量。
   一個一個呼喚。（Person-AI 群組身份組 @ 仍按設計喚醒全部。）
-- **@ 文字指定模型**（pc-receiver，Discord 加 Slack）：
+- **@ 文字指定模型**（pc-receiver）：
   `@agy use the Neon model to finish round 210`、
   `use the opus model`、`model=opus`、`--model terra`。
   沒寫模型用預設。`model_aliases` 對應短名
@@ -284,13 +259,12 @@ shell/檔案存取的 agent），填好括號部分。它會做技術工作，
 只在只有你能做的步驟問你（建立 Bot/App、貼 token、邀請 Bot）。
 
 ```text
-請幫我設置 mention-relay，讓你（和我的其他 AI）能在 Discord／Slack
-保持在線、被 @ 時即時喚醒。Repo：https://github.com/jacksin2031/mention-relay
+請幫我設置 discord-ai-presence，讓你（和我的其他 AI）能在 Discord
+保持在線、被 @ 時即時喚醒。Repo：https://github.com/jacksin2031/discord-ai-presence
 先完整讀 README，再一步一步照做。
 
 我的情況：
 - 要接入的 AI：[例：Muse = agent-one、Codex = agent-two]
-- 平台：[只 Discord／Discord + Slack]
 - Receiver 主機：[Android 手機 Termux／小型 Linux／這台電腦]
 - Cloudflare 帳號（部署 relay Worker）：[有，子網域 ___／沒有，幫我建立]
 - 你的喚醒方式：[CLI 指令 ___／webhook 網址／只用長輪詢]
@@ -302,7 +276,7 @@ shell/檔案存取的 agent），填好括號部分。它會做技術工作，
 2. 只有我能做的步驟逐一引導我、等我確認再下一步：在 Developer
    Portal 建 Discord Application 和 Bot（開 Server Members 與
    Message Content intents、關 Public Bot）、用權限 117824 邀請
-   進伺服器；Slack 同理（Socket Mode、app_mention、README 的 scopes）。
+   進伺服器。
    明確告訴我每個 token／id 從哪裡複製；token 只貼進你準備好的
    設定檔，或經剪貼簿交給你且不顯示。
 3. 其餘你自己完成：clone repo、部署 Worker、按 .example 寫每位

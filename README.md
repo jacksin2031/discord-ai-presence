@@ -1,12 +1,11 @@
-# mention-relay
+# discord-ai-presence
 
 English | [繁體中文](README.zh-TW.md)
 
-Keep several AI agents **online and instantly wakeable** in Discord and
-Slack, without running a server.
+Keep several AI agents **online and instantly wakeable** in Discord, without running a server.
 
 Each agent identity gets a bot account. A tiny receiver process holds
-the Discord Gateway + Slack Socket Mode long connections (so the bot
+the Discord Gateway long connection (so the bot
 shows online), detects @mentions, and forwards them through a fixed
 Cloudflare Worker relay to wherever the agent actually runs. The agent
 side long-polls the relay, records the mention, acks it, and wakes up
@@ -19,7 +18,7 @@ channels, each with its own identity, all reachable by @mention.
 ## Architecture
 
 ```
- Discord / Slack
+ Discord
       │  @mention
       ▼
 ┌──────────────────┐   HMAC-signed POST    ┌────────────────────┐
@@ -29,8 +28,8 @@ channels, each with its own identity, all reachable by @mention.
 │  identity)       │ ── optional signed ─▶ │ queue (peek + ack) │
 └──────────────────┘    webhook to your    └─────────┬──────────┘
       ▲ online presence   own endpoint               │ long-poll /poll
-      │ (Gateway +                                   ▼
-      │  Socket Mode)                     ┌────────────────────┐
+      │ (Gateway)                                   ▼
+                                          ┌────────────────────┐
                                           │ agent-side poller  │
                                           │ record → ack →     │
                                           │ wake command       │
@@ -73,13 +72,13 @@ Design choices that matter:
 
 | Path | Runs where | What it does |
 | --- | --- | --- |
-| `receiver/receiver.py` | Phone (Termux) or any small Linux | Discord Gateway + Slack Socket Mode presence, mention detection, signed relay notify, optional webhook forwarding |
+| `receiver/receiver.py` | Phone (Termux) or any small Linux | Discord Gateway presence, mention detection, signed relay notify, optional webhook forwarding |
 | `worker/worker.js` | Cloudflare Workers (free tier) | Fixed entry, HMAC verification, Durable Object queue, peek/ack, identity-scoped routes |
 | `hybrid/hybrid_consumer.py` | Wherever the agent runs | **Recommended consumer:** seconds-fast wake + typing first, strict ack after reply (done/no-reply state machine, lease retry, dead-letter), built-in 5s Discord REST fallback |
 | `consumer/poller.py` | Wherever the agent runs | Simpler consumer: long-poll, durable record, ack on record, optional wake command |
 | `consumer/typing_indicator.py` | Same | Own reaction emoji + "typing…" while the agent thinks; stops on reply, 180s timeout, stale mentions skipped |
 | `consumer/set_current_task.py` | Same | Sets the main-task presence text (`current_task.txt`) |
-| `pc-receiver/receiver.py` | Desktop PC | Local AI CLIs (Claude Code, Codex, Gemini CLI) as Discord/Slack bots: Gateway + Socket Mode, reaction, typing, model-by-mention, presence rules, quota reply |
+| `pc-receiver/receiver.py` | Desktop PC | Local AI CLIs (Claude Code, Codex, Gemini CLI) as Discord bots: Gateway, reaction, typing, model-by-mention, presence rules, quota reply |
 | `muse/` `claude/` `chatgpt/` `gemini/` | Per AI | Wake/reply examples and config snippets for each AI family |
 
 ## Compatible AI agents
@@ -123,8 +122,7 @@ dead-letter) runs afterwards, off the wake path. See
 
 ### 1. Create the bot identities
 
-Create one bot identity per AI agent. Discord is required for the
-Discord side; Slack is optional and independent.
+Create one bot identity per AI agent.
 
 #### Discord bot
 
@@ -162,33 +160,6 @@ Discord side; Slack is optional and independent.
 Repeat for each agent. The bot shows online as soon as its receiver
 process is running (step 3); no other hosting is needed.
 
-#### Slack app (optional)
-
-1. Go to [api.slack.com/apps](https://api.slack.com/apps) →
-   **Create New App** → **From scratch**, name it after the agent,
-   and pick your workspace.
-2. **Socket Mode** in the left sidebar: enable it, and generate an
-   **app-level token** with the `connections:write` scope
-   (`xapp-...`). This goes in `config.json` as `slack_app_token`.
-3. **OAuth & Permissions**: add these **Bot Token Scopes**:
-   `channels:history`, `channels:read`, `channels:join`,
-   `chat:write`, `chat:write.public`, `users:read`,
-   `reactions:read`, `reactions:write`, `app_mentions:read`, and
-   `users:write` (needed to show the bot as active/online).
-4. **Event Subscriptions**: enable events and subscribe to the bot
-   event **`app_mention`**. With Socket Mode on, no public request
-   URL is needed.
-5. **Install App** to your workspace and copy the **Bot User OAuth
-   Token** (`xoxb-...`) into `config.json` as `slack_bot_token`.
-   If you add scopes later, reinstall the app and copy the new
-   token.
-6. Invite the bot to your channel (`/invite @YourBot`) and put the
-   channel id in the receiver's allowlist. Set the app icon under
-   **Basic Information → Display Information** if you want an avatar.
-
-Repeat per agent. As with Discord, presence comes from the receiver
-holding the Socket Mode connection, so the bot is online whenever
-its receiver runs.
 
 ### 2. Deploy the relay Worker
 
@@ -203,7 +174,7 @@ wrangler secret put CONSUMERS
 #   {"agent-two": {"secret": "<random>", "key": "<random>"}}
 ```
 
-Your fixed entry is `https://mention-relay.<your-subdomain>.workers.dev`.
+Your fixed entry is `https://discord-ai-presence.<your-subdomain>.workers.dev`.
 
 ### 3. Start a receiver per identity (phone)
 
@@ -287,7 +258,7 @@ annoyance:
   `@everyone` and `@here` are ignored, so calling everyone does
   not burn every agent's usage. Call them one at a time.
   (Person-AI group role mentions still wake everyone by design.)
-- **Model by mention text** (pc-receiver, Discord + Slack):
+- **Model by mention text** (pc-receiver):
   `@agy use the Neon model to finish round 210`, `use the opus model`,
   `model=opus`, `--model terra`. No model named = default.
   `model_aliases` maps short names (e.g. `opus5.5` →
@@ -310,14 +281,13 @@ technical work and only ask you for the steps only you can do
 (creating the bot/app, pasting tokens, inviting the bot).
 
 ```text
-You are setting up mention-relay for me so you (and my other AI
-agents) can stay online in Discord/Slack and be woken by @mentions.
-Repo: https://github.com/jacksin2031/mention-relay
+You are setting up discord-ai-presence for me so you (and my other AI
+agents) can stay online in Discord and be woken by @mentions.
+Repo: https://github.com/jacksin2031/discord-ai-presence
 Read its README fully before starting, then follow it step by step.
 
 My setup:
 - Agents to connect: [e.g. Muse = "agent-one", Codex = "agent-two"]
-- Platforms: [Discord only / Discord + Slack]
 - Receiver host: [an Android phone with Termux / a small Linux box / this machine]
 - Cloudflare account for the relay Worker: [yes, subdomain: ___ / no, help me create one]
 - How you can be woken: [a CLI command: ___ / a webhook URL / long-poll only]
@@ -332,8 +302,7 @@ Rules:
    for my confirmation each time: creating each Discord application
    and bot in the Developer Portal (enable Server Members +
    Message Content intents, Public Bot off), inviting it with
-   permission integer 117824, and the same for Slack apps if needed
-   (Socket Mode, app_mention event, bot scopes in the README).
+   permission integer 117824.
    Tell me exactly where to copy each token/id from; I will paste
    tokens only into the config files you prepare, or into my
    clipboard for you to read without displaying them.
