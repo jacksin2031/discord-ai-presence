@@ -2,20 +2,27 @@
 """Discord "typing…" indicator while your agent thinks.
 
 Tails the mentions file written by poller.py; on a new mention it
-POSTs /channels/{id}/typing immediately and re-sends every ~8s
-(Discord typing lasts ~10s) until the bot posts a reply in that
-channel (a message from the bot with a snowflake id greater than the
-mention's), or a timeout. Duplicate mention records are deduped by
-message_id; the bot's own messages never trigger it.
+adds this agent's own reaction emoji (each agent picks its own;
+empty disables), POSTs /channels/{id}/typing immediately and
+re-sends every ~8s (Discord typing lasts ~10s) until the bot posts
+a reply in that channel, or a timeout. A simple acknowledgement
+can be reaction-only with no text reply, so the timeout is short
+(default 180s) and stale mentions older than that are skipped
+entirely instead of reviving typing. Reply checks use
+after=<mention_id>&limit=50 every 2s, so a reply cannot be pushed
+out of a small history window in a busy channel. Duplicate mention
+records are deduped by message_id; own messages never trigger it.
 
 Environment:
   DISCORD_BOT_TOKEN   bot token (never logged)
   DISCORD_BOT_ID      the bot's own user id
   TYPING_MENTIONS     mentions.jsonl path (default: next to this file)
   TYPING_INTERVAL     resend interval seconds (default 8)
-  TYPING_TIMEOUT      max typing seconds per mention (default 600)
+  TYPING_TIMEOUT      max typing seconds per mention (default 180)
+  MENTION_REACTION    this agent's own emoji, e.g. 🌱 (default 🌱;
+                      set empty to disable; each agent picks its own)
 """
-import json, os, time, urllib.request
+import json, os, time, urllib.parse, urllib.request
 from datetime import datetime, timezone
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -24,7 +31,8 @@ BOT_ID = os.environ["DISCORD_BOT_ID"]
 TOKEN = os.environ["DISCORD_BOT_TOKEN"].removeprefix("Bot ").strip()
 API = "https://discord.com/api/v10"
 INTERVAL = float(os.environ.get("TYPING_INTERVAL", "8"))
-TIMEOUT = float(os.environ.get("TYPING_TIMEOUT", "600"))
+TIMEOUT = float(os.environ.get("TYPING_TIMEOUT", "180"))
+REACTION = os.environ.get("MENTION_REACTION", "🌱")
 
 
 def log(m):
@@ -45,7 +53,7 @@ def call(method, path):
 
 def replied(channel, mention_id):
     try:
-        msgs = call("GET", f"/channels/{channel}/messages?limit=5")
+        msgs = call("GET", f"/channels/{channel}/messages?after={mention_id}&limit=50")
     except Exception as e:
         log(f"history check failed channel={channel}: {type(e).__name__}")
         return False
@@ -54,6 +62,24 @@ def replied(channel, mention_id):
                 and int(m.get("id", 0)) > int(mention_id)):
             return True
     return False
+
+
+def snowflake_age(message_id, now=None):
+    ts = ((int(message_id) >> 22) + 1420070400000) / 1000
+    return (now or time.time()) - ts
+
+
+def send_reaction(channel, message_id):
+    if not REACTION:
+        return False
+    try:
+        emoji = urllib.parse.quote(REACTION, safe="")
+        call("PUT", f"/channels/{channel}/messages/{message_id}"
+                    f"/reactions/{emoji}/@me")
+        return True
+    except Exception as e:
+        log(f"reaction failed channel={channel}: {type(e).__name__}")
+        return False
 
 
 def send_typing(channel):
@@ -101,30 +127,51 @@ def main():
                     continue
                 seen.add(mid)
                 now = time.time()
+                age = snowflake_age(mid, now)
+                if age > TIMEOUT:
+                    log(f"stale mention message_id={mid} age={int(age)}s "
+                        "skip typing/reaction")
+                    continue
+                send_reaction(channel, mid)
                 cur = active.get(channel)
                 if cur and int(cur["mention_id"]) >= int(mid):
                     continue
-                active[channel] = {"mention_id": mid,
+                active[channel] = {"mention_id": mid, "started": now,
                                    "deadline": now + TIMEOUT,
-                                   "next_at": now}
+                                   "next_at": now, "check_at": now}
                 log(f"mention channel={channel} message_id={mid} typing start")
         now = time.time()
         for channel in list(active):
             st = active[channel]
             if now >= st["deadline"]:
-                log(f"typing stop channel={channel} reason=timeout")
+                log(f"typing stop channel={channel} reason=timeout "
+                    f"after={int(now - st['started'])}s")
                 del active[channel]
                 continue
+            if now >= st["check_at"]:
+                st["check_at"] = now + 2
+                if replied(channel, st["mention_id"]):
+                    log(f"typing stop channel={channel} reason=replied "
+                        f"after={int(now - st['started'])}s")
+                    del active[channel]
+                    continue
             if now < st["next_at"]:
-                continue
-            if replied(channel, st["mention_id"]):
-                log(f"typing stop channel={channel} reason=replied")
-                del active[channel]
                 continue
             send_typing(channel)
             st["next_at"] = now + INTERVAL
         time.sleep(1)
 
 
+def selftest():
+    old = str(((int((time.time() - 900) * 1000) - 1420070400000) << 22))
+    assert snowflake_age(old) > 800
+    assert TIMEOUT == 180 or os.environ.get("TYPING_TIMEOUT")
+    print("selftest ok: stale age, 180s default timeout")
+    return 0
+
+
 if __name__ == "__main__":
+    import sys
+    if "--selftest" in sys.argv:
+        raise SystemExit(selftest())
     main()

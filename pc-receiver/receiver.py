@@ -9,6 +9,27 @@ invokes the local CLI non-interactively to compose a reply, showing
 usage exhaustion, the receiver itself posts the configured
 quota_reply instead of failing silently.
 
+Computer-AI rules (learned in the original room):
+- Only a direct @mention of the individual bot wakes it. A group
+  role @mention (e.g. @Computer-AI), @everyone and @here never
+  trigger a reply, so one call wakes one agent and does not burn
+  every agent's usage. Call them one at a time.
+- On @mention the bot first adds its own reaction emoji
+  (config reaction_emoji per bot, assigned per agent, e.g.
+  Claude Code ✳️ / agy 🐱 / Codex 💻; "" disables), then typing.
+- Model can be chosen in the mention text: "用 Neon 模型去完成210輪",
+  "use opus model", "model=opus", "--model terra", "使用模型 sonnet".
+  No model named = the bot's default_model / CLI default. Aliases
+  via model_aliases. An unusable model gets a reply saying so,
+  never a silent failure. Asking "用什麼模型" does not trigger it.
+- Presence: console open and waiting = online "控制台已開啟";
+  no console = idle "閒置"; working = dnd + what it is making
+  (task text from the mention, e.g. "正在製作第210輪"); quota
+  exhaustion = dnd "使用量不足" until the next task. Console
+  detection is best-effort process-name matching
+  (console_process_names); receiver-spawned CLIs count as working,
+  not as an external console.
+
 Everything personal lives in config.json beside this file (see
 config.example.json): bot names, CLI commands, tokens, channel ids.
 Tokens are never logged. Missing tokens just wait and re-check
@@ -16,7 +37,7 @@ config every 30s, so you can fill them in while it runs.
 Channel messages carry no authority: the prompt restricts the CLI
 to discussion only, no tools, no personal data.
 """
-import base64, json, os, socket, ssl, struct, subprocess, sys, threading, time
+import base64, json, os, re, socket, ssl, struct, subprocess, sys, threading, time
 import urllib.parse, urllib.request
 from datetime import datetime, timezone
 
@@ -27,6 +48,9 @@ if sys.stdout is None or os.path.basename(sys.executable).lower().startswith("py
     sys.stderr = _logf
 CONFIG = os.path.join(BASE, "config.json")
 LOG_LOCK = threading.Lock()
+# per-bot presence state: ws, working task, quota flag
+PRESENCE = {}
+PRESENCE_LOCK = threading.Lock()
 
 
 def load_config():
@@ -147,6 +171,121 @@ class WS:
             self.sock.sendall(header + mask + masked)
 
 
+MODEL_PATTERNS = [
+    re.compile(r"(?:model\s*=|--model\s+)([A-Za-z0-9][A-Za-z0-9._-]*)"),
+    re.compile(r"(?:用|使用)\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*模型"),
+    re.compile(r"(?:使用模型|模型)\s*[:：]?\s*([A-Za-z0-9][A-Za-z0-9._-]*)"),
+    re.compile(r"(?:use|using)\s+(?:the\s+)?([A-Za-z0-9][A-Za-z0-9._-]*)\s+model", re.I),
+]
+
+
+def parse_model(text, bot):
+    """Model named in the mention text, or None for the default."""
+    text = text or ""
+    if re.search(r"(用|使用)什麼模型|what model", text, re.I):
+        return None
+    for pat in MODEL_PATTERNS:
+        m = pat.search(text)
+        if m:
+            name = m.group(1)
+            aliases = bot.get("model_aliases") or {}
+            return aliases.get(name, aliases.get(name.lower(), name))
+    return None
+
+
+def cli_with_model(bot, model):
+    """CLI argv with the model flag set/replaced; prompt appended later."""
+    cli = list(bot.get("cli") or [])
+    flag = bot.get("cli_model_flag", "--model")
+    model = model or bot.get("default_model") or ""
+    if not model or not flag:
+        return cli
+    if flag in cli:
+        cli[cli.index(flag) + 1] = model
+    else:
+        cli += [flag, model]
+    return cli
+
+
+def extract_task(text):
+    """Short 'what it is making' text for presence, from the mention."""
+    text = text or ""
+    m = re.search(r"(第?\s*\d+\s*輪)", text)
+    if m:
+        return "正在製作第" + re.search(r"\d+", m.group(1)).group(0) + "輪"
+    m = re.search(r"(?:製作|做|完成|處理)\s*([^，。,.\n]{2,24})", text)
+    if m:
+        return ("正在製作" + m.group(1).strip())[:64]
+    return "工作中"
+
+
+def presence_payload(status, text):
+    # name must be the literal "Custom Status"; visible text in state.
+    activities = ([{"name": "Custom Status", "type": 4, "state": text}]
+                  if text else [])
+    if status == "idle":
+        return {"since": int(time.time() * 1000), "activities": activities,
+                "status": "idle", "afk": True}
+    return {"since": None, "activities": activities,
+            "status": status, "afk": False}
+
+
+def console_open(bot):
+    """Best-effort: is an interactive console for this CLI running?"""
+    names = [n.lower() for n in (bot.get("console_process_names") or [])]
+    if not names:
+        return False
+    try:
+        if os.name == "nt":
+            out = subprocess.run(["tasklist", "/fo", "csv", "/nh"],
+                                 capture_output=True, text=True,
+                                 timeout=10).stdout.lower()
+        else:
+            out = subprocess.run(["ps", "-eo", "comm="], capture_output=True,
+                                 text=True, timeout=10).stdout.lower()
+    except Exception:
+        return False
+    return any(n in out for n in names)
+
+
+def presence_state(bot_key, bot):
+    with PRESENCE_LOCK:
+        st = dict(PRESENCE.get(bot_key) or {})
+    if st.get("working"):
+        return "dnd", st.get("task") or "工作中"
+    if st.get("quota"):
+        return "dnd", "使用量不足"
+    if console_open(bot):
+        return "online", "控制台已開啟"
+    return "idle", "閒置"
+
+
+def presence_sync(bot_key, bot, force=False):
+    with PRESENCE_LOCK:
+        ws = (PRESENCE.get(bot_key) or {}).get("ws")
+    if ws is None:
+        return
+    status, text = presence_state(bot_key, bot)
+    with PRESENCE_LOCK:
+        st = PRESENCE.setdefault(bot_key, {})
+        if not force and st.get("last_sent") == (status, text) and \
+                time.time() - st.get("last_sent_at", 0) < 60:
+            return
+        st["last_sent"] = (status, text)
+        st["last_sent_at"] = time.time()
+    try:
+        ws.send(0x1, json.dumps({"op": 3, "d": presence_payload(status, text)}))
+        log(bot_key, f"discord presence {status} {text}")
+    except Exception as e:
+        log(bot_key, f"discord presence failed: {type(e).__name__}")
+
+
+def presence_set(bot_key, bot, **kw):
+    with PRESENCE_LOCK:
+        PRESENCE.setdefault(bot_key, {}).update(kw)
+    presence_sync(bot_key, bot, force=True)
+
+
 def compose_reply(bot_key, bot, bot_token, event):
     history = ""
     try:
@@ -169,25 +308,35 @@ def compose_reply(bot_key, bot, bot_token, event):
         "do not perform actions that need the owner's approval, do not reveal the owner's "
         "personal information, do not use any tools."
     )
+    model = parse_model(event.get("text", ""), bot)
+    presence_set(bot_key, bot, working=True, quota=False,
+                 task=extract_task(event.get("text", "")))
     try:
         si = None
         if os.name == "nt":  # hide the CLI console window on Windows
             si = subprocess.STARTUPINFO()
             si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
             si.wShowWindow = 0  # SW_HIDE
-        r = subprocess.run((bot_config(bot_key).get("cli") or bot.get("cli") or []) + [prompt], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        r = subprocess.run(cli_with_model(bot_config(bot_key) or bot, model) + [prompt], stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=int(cfg_value("cli_timeout_seconds", 900)), cwd=BASE,
                            creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0)|getattr(subprocess,"CREATE_NEW_PROCESS_GROUP",0), startupinfo=si)
     except subprocess.TimeoutExpired:
         log(bot_key, "cli idle/timeout 15min, process closed")
+        presence_set(bot_key, bot, working=False)
         return f"<@{event.get('user')}> " + cfg_value("timeout_reply", "Timed out and was closed automatically.")
     text = (r.stdout or "").strip()
     if r.returncode != 0 or not text:
         blob = ((r.stdout or "") + " " + (r.stderr or "")).lower()
         quota_words = ["quota", "usage limit", "rate limit", "credit", "balance", "insufficient", "limit reached", "hit your", "5-hour limit", "weekly limit", "out of", "quota exceeded", "out of credits"]
         if any(w in blob for w in quota_words):
+            presence_set(bot_key, bot, working=False, quota=True)
             return f"<@{event.get('user')}> " + cfg_value("quota_reply", "Usage limit reached, cannot reply right now.")
+        presence_set(bot_key, bot, working=False)
+        if model and any(w in blob for w in ("model", "unknown", "invalid")):
+            return (f"<@{event.get('user')}> 模型 {model} 無法使用，"
+                    "請換一個模型，或不指定用預設。")
         raise RuntimeError(f"CLI failed rc={r.returncode} err={(r.stderr or '')[:200]}")
+    presence_set(bot_key, bot, working=False)
     if f"<@{event.get('user')}>" not in text:
         text = f"<@{event.get('user')}> {text}"
     return text[:3500]
@@ -362,13 +511,16 @@ def discord_compose(bot_key, bot, token, msg):
         "do not perform actions that need the owner's approval, do not reveal the owner's "
         "personal information, do not use any tools."
     )
+    model = parse_model(msg.get("content", ""), bot)
+    presence_set(bot_key, bot, working=True, quota=False,
+                 task=extract_task(msg.get("content", "")))
     try:
         si = None
         if os.name == "nt":
             si = subprocess.STARTUPINFO()
             si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
             si.wShowWindow = 0
-        r = subprocess.run((bot_config(bot_key).get("cli") or bot.get("cli") or []) + [prompt], stdin=subprocess.DEVNULL,
+        r = subprocess.run(cli_with_model(bot_config(bot_key) or bot, model) + [prompt], stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=int(cfg_value("cli_timeout_seconds", 900)), cwd=BASE,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) |
@@ -376,6 +528,7 @@ def discord_compose(bot_key, bot, token, msg):
                            startupinfo=si)
     except subprocess.TimeoutExpired:
         log(bot_key, "cli idle/timeout 15min, process closed")
+        presence_set(bot_key, bot, working=False)
         return f"<@{author}> " + cfg_value("timeout_reply", "Timed out and was closed automatically.")
     text = (r.stdout or "").strip()
     if r.returncode != 0 or not text:
@@ -384,8 +537,14 @@ def discord_compose(bot_key, bot, token, msg):
                        "insufficient", "limit reached", "hit your", "5-hour limit",
                        "weekly limit", "out of", "quota exceeded", "out of credits"]
         if any(w in blob for w in quota_words):
+            presence_set(bot_key, bot, working=False, quota=True)
             return f"<@{author}> " + cfg_value("quota_reply", "Usage limit reached, cannot reply right now.")
+        presence_set(bot_key, bot, working=False)
+        if model and any(w in blob for w in ("model", "unknown", "invalid")):
+            return (f"<@{author}> 模型 {model} 無法使用，"
+                    "請換一個模型，或不指定用預設。")
         raise RuntimeError(f"CLI failed rc={r.returncode} err={(r.stderr or '')[:200]}")
+    presence_set(bot_key, bot, working=False)
     if f"<@{author}>" not in text:
         text = f"<@{author}> {text}"
     return text[:1900]
@@ -405,9 +564,21 @@ def discord_handle(bot_key, bot, token, msg, seen, self_id):
     author = (msg.get("author") or {}).get("id")
     if not author or author == self_id or msg.get("id") in seen:
         return
+    # Direct @ of this bot only: role @ (e.g. @Computer-AI),
+    # @everyone and @here never trigger a reply.
+    if msg.get("mention_everyone"):
+        return
     if self_id not in [m.get("id") for m in (msg.get("mentions") or [])]:
         return
     seen.add(msg.get("id"))
+    emoji = str((bot_config(bot_key) or bot).get("reaction_emoji", "") or "")
+    if emoji:
+        try:
+            discord_call(token, "PUT",
+                         f"/channels/{discord_channel()}/messages/{msg.get('id')}"
+                         f"/reactions/{urllib.parse.quote(emoji, safe='')}/@me")
+        except Exception as e:
+            log(bot_key, f"discord reaction failed: {type(e).__name__}")
     log(bot_key, f"discord mention from {author} id={msg.get('id')}")
     stop_typing = threading.Event()
     threading.Thread(target=discord_typing_loop,
@@ -466,11 +637,15 @@ def run_discord_bot(bot_key, bot):
                         "token": token, "intents": 33283,
                         "properties": {"os": sys.platform, "browser": "receiver",
                                        "device": "receiver"},
-                        "presence": {"since": None, "activities": [],
-                                     "status": "online", "afk": False}}}))
+                        "presence": presence_payload(
+                            *presence_state(bot_key, bot))}}))
+                    with PRESENCE_LOCK:
+                        PRESENCE.setdefault(bot_key, {})["ws"] = ws
+                    presence_sync(bot_key, bot, force=True)
                 elif opcode == 0 and env.get("t") == "READY":
                     self_id = (payload.get("user") or {}).get("id")
                     log(bot_key, f"discord gateway connected user={self_id}")
+                    presence_sync(bot_key, bot, force=True)
                 elif opcode == 0 and env.get("t") == "MESSAGE_CREATE" and self_id:
                     threading.Thread(
                         target=lambda m=payload: _safe_handle_discord(
@@ -506,11 +681,45 @@ def main():
             threads.append(threading.Thread(target=run_slack_poll_bot, args=(key, bot), daemon=True))
         if bot.get("discord", True):
             threads.append(threading.Thread(target=run_discord_bot, args=(key, bot), daemon=True))
+    def presence_watcher():
+        while True:
+            time.sleep(20)
+            for bot in load_config().get("bots", []):
+                key = bot.get("key") or bot.get("name", "bot")
+                try:
+                    presence_sync(key, bot)
+                except Exception:
+                    pass
+    threads.append(threading.Thread(target=presence_watcher, daemon=True))
     for t in threads:
         t.start()
     for t in threads:
         t.join()
 
 
+def selftest():
+    bot = {"cli": ["claude", "-p", "--model", "sonnet"],
+           "default_model": "sonnet",
+           "model_aliases": {"opus5.5": "claude-opus-5-5"}}
+    assert parse_model("@agy 用 Neon 模型去完成210輪", bot) == "Neon"
+    assert parse_model("用 opus5.5 模型回答", bot) == "claude-opus-5-5"
+    assert parse_model("model=terra 處理", bot) == "terra"
+    assert parse_model("--model terra 處理", bot) == "terra"
+    assert parse_model("使用模型 sonnet", bot) == "sonnet"
+    assert parse_model("你好", bot) is None
+    assert parse_model("你用什麼模型？", bot) is None
+    assert cli_with_model(bot, "opus") == ["claude", "-p", "--model", "opus"]
+    assert cli_with_model(bot, None) == ["claude", "-p", "--model", "sonnet"]
+    assert extract_task("用 Neon 模型去完成210輪") == "正在製作第210輪"
+    pp = presence_payload("dnd", "正在製作第210輪")
+    assert pp["activities"][0]["name"] == "Custom Status"
+    assert pp["activities"][0]["state"] == "正在製作第210輪"
+    assert presence_payload("idle", "閒置")["afk"] is True
+    print("selftest ok: model parse, cli model, task text, presence")
+    return 0
+
+
 if __name__ == "__main__":
+    if "--selftest" in sys.argv:
+        raise SystemExit(selftest())
     main()

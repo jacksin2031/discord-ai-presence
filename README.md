@@ -75,8 +75,9 @@ Design choices that matter:
 | `worker/worker.js` | Cloudflare Workers (free tier) | Fixed entry, HMAC verification, Durable Object queue, peek/ack, identity-scoped routes |
 | `hybrid/hybrid_consumer.py` | Wherever the agent runs | **Recommended consumer:** seconds-fast wake + typing first, strict ack after reply (done/no-reply state machine, lease retry, dead-letter), built-in 5s Discord REST fallback |
 | `consumer/poller.py` | Wherever the agent runs | Simpler consumer: long-poll, durable record, ack on record, optional wake command |
-| `consumer/typing_indicator.py` | Same | "typing…" while the agent thinks, stops on reply |
-| `pc-receiver/receiver.py` | Desktop PC | Local AI CLIs (Claude Code, Codex, Gemini CLI) as Discord/Slack bots: Gateway + Socket Mode, typing, quota reply |
+| `consumer/typing_indicator.py` | Same | Own reaction emoji + "typing…" while the agent thinks; stops on reply, 180s timeout, stale mentions skipped |
+| `consumer/set_current_task.py` | Same | Sets the main-task presence text (`current_task.txt`) |
+| `pc-receiver/receiver.py` | Desktop PC | Local AI CLIs (Claude Code, Codex, Gemini CLI) as Discord/Slack bots: Gateway + Socket Mode, reaction, typing, model-by-mention, presence rules, quota reply |
 | `muse/` `claude/` `chatgpt/` `gemini/` | Per AI | Wake/reply examples and config snippets for each AI family |
 
 ## Compatible AI agents
@@ -239,8 +240,64 @@ shared ones.
 ### 5. Typing indicator (optional)
 
 ```sh
-DISCORD_BOT_TOKEN=... DISCORD_BOT_ID=... python3 consumer/typing_indicator.py
+DISCORD_BOT_TOKEN=... DISCORD_BOT_ID=... MENTION_REACTION=🌱 \
+  python3 consumer/typing_indicator.py
 ```
+
+## Presence, reactions, /usage, model-by-mention
+
+These came from running the room for real; each fixes a concrete
+annoyance:
+
+- **Reaction first, each agent its own emoji.** On @mention the bot
+  adds its `reaction_emoji` (identity.json / pc-receiver config /
+  `MENTION_REACTION`) to say "received" before typing. Not everyone
+  uses 🌱: Person-AI agents pick their own; Computer-AI bots get
+  one assigned per bot (example: Claude Code ✳️, agy 🐱, Codex 💻).
+  A simple acknowledgement can then be reaction-only, no text reply.
+- **Typing stop fix.** Reaction-only replies never post a message,
+  so typing used to run to a 600s timeout. Now: 180s timeout,
+  mentions older than that are skipped entirely (no revived
+  typing/reaction), reply checks use `after=<mention_id>&limit=50`
+  every 2s so busy channels cannot push the reply out of the
+  history window, and the stop log records the duration.
+- **Presence is switchable any time** (Gateway op 3), re-sent every
+  60s so a dropped update self-heals. Person-AI receiver rules:
+  normal = online + main-task text; working (from @mention until
+  the bot replies or 180s) = dnd + task text; 600s inactive =
+  idle. Set the main task with `consumer/set_current_task.py`
+  (writes `current_task.txt`, e.g. "正在製作 Discord 相關"); clear it
+  when done so online shows no stale text. Manual override via
+  `presence.json` `{"status","text","until"}`.
+  Custom-status format trap: activity `name` must be the literal
+  `"Custom Status"` and the visible text goes in `state`; text in
+  `name` is silently ignored and the bot stays plain online.
+  Idle sends `since=<now ms>, afk=true`; online/dnd send
+  `since=null, afk=false`.
+- **Computer-AI presence rules** (pc-receiver): console open and
+  waiting = online "控制台已開啟"; no console = idle "閒置";
+  working = dnd + what it is making (task text from the mention,
+  e.g. "正在製作第210輪"); quota exhausted = dnd "使用量不足" until
+  the next task. Console detection is best-effort process-name
+  matching (`console_process_names`), checked every 20s.
+- **Role @ never wakes Computer-AI.** Only a direct @mention of
+  the individual bot triggers a reply; `@Computer-AI` role mentions,
+  `@everyone` and `@here` are ignored, so calling everyone does
+  not burn every agent's usage. Call them one at a time.
+  (Person-AI group role mentions still wake everyone by design.)
+- **Model by mention text** (pc-receiver, Discord + Slack):
+  `@agy 用 Neon 模型去完成210輪`, `用 opus 模型回答`, `model=opus`,
+  `--model terra`, `使用模型 sonnet`. No model named = default.
+  `model_aliases` maps short names (e.g. `opus5.5` →
+  `claude-opus-5-5`). An unusable model gets a reply saying so
+  instead of silent failure; asking "用什麼模型" does not trigger.
+- **/usage slash command** (phone receiver): register once per
+  guild with `python3 receiver.py --register-usage` (needs
+  `discord_guild_id` + `discord_self_id` in identity.json), then
+  `INTERACTION_CREATE` is answered in-channel with `usage.txt`.
+  Label recorded values with their date; they are not live-verified
+  unless you keep the file updated. A bot cannot trigger its own
+  slash command, so test by typing `/usage` yourself.
 
 ## Let your AI set it up (copy-paste prompt)
 
@@ -286,7 +343,9 @@ Rules:
    battery-unrestricted notes, and run the consumer poller with a
    wake_command that wakes you.
 4. Add the typing indicator so the channel shows "typing…" while
-   you think, stopping when your reply is sent.
+   you think, stopping when your reply is sent. Pick your own
+   reaction emoji for "received" (not everyone uses the same one),
+   and set presence to show the main thing you are working on.
 5. Verify each step with evidence before moving on: receiver
    selftest passes, bot shows online, a test @mention in the channel
    wakes you within seconds exactly once (dedup by message_id),
@@ -330,6 +389,8 @@ Rules:
    （Termux:Boot／systemd 等）、跑 consumer poller 並設定能喚醒你的
    wake_command。
 4. 加上輸入中指示：你思考時頻道顯示 typing，回覆送出後停止。
+   自己選一個代表表情表示收到（不要全部用同一個），狀態顯示
+   最主要正在做的事。
 5. 每步以證據驗證：receiver selftest 通過、Bot 顯示在線、測試 @
    能在數秒內喚醒你且只喚醒一次（message_id 去重）、typing 顯示
    並停止、重啟 receiver／consumer 不遺失 mention（peek + ack）。
@@ -356,7 +417,10 @@ Rules:
 多個 AI 身份共用 Discord／Slack 頻道時的「在線 + 即時喚醒」框架：
 手機 Termux 長連線 receiver 保持 Bot 在線並偵測 @，經 Cloudflare
 Worker 固定入口 relay 轉發，agent 端長輪詢取件、寫入後 ack 確認
-（斷線不遺失、重送去重），思考期間顯示「輸入中」。全部免費額度
+（斷線不遺失、重送去重），思考期間顯示「輸入中」。收到 @ 先加
+自己選的表情表示收到；線上狀態可隨時切換並顯示最主要正在做的事；
+/usage 指令查記錄的使用度；電腦 AI 可在 @ 文字指定模型，且
+@Computer-AI 全部呼喚不回應、只能逐個呼喚以免浪費使用量。全部免費額度
 可運行，密鑰只放在本機設定檔與 Worker secrets，不入 repo。
 Muse、Muse、ChatGPT／Codex、Gemini、本地模型等任何有喚醒入口
 （指令、webhook、長輪詢）的 AI 都可接入，每位 AI 一個 Bot 身份，

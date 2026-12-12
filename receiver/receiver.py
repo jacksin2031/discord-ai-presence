@@ -7,7 +7,13 @@ One copy per identity, in its own directory:
 
   identity.json  {"identity", "discord_self_id", "slack_self_id",
                   "discord_channels": [...], "slack_channels": [...],
-                  "group_role_id": "..."}        (group role optional)
+                  "group_role_id": "...",          (group role optional)
+                  "reaction_emoji": "🌱",          (own emoji; "" disables)
+                  "discord_guild_id": "...",       (for /usage register)
+                  "usage_command": "usage"}        (slash command name)
+  current_task.txt  main thing being worked on, shown in presence
+  usage.txt         text returned by the /usage slash command
+  presence.json     optional manual override {"status","text","until"}
   config.json    {"discord_token", "slack_app_token",
                   "slack_bot_token"}              (chmod 600)
   relay.json     {"relay_url", "relay_key"}       (chmod 600)
@@ -25,6 +31,26 @@ receiver:
 
 Notifications only: this process never executes commands from chat.
 Tokens are never logged.
+
+Presence (Discord, switchable any time via Gateway op 3):
+  normal   online + current_task.txt text (the main thing being done)
+  working  dnd + task text, from @mention until this bot replies in
+           the channel or 180s pass, then back to online
+  idle     idle after 600s with no activity
+  manual   presence.json {"status": "online|idle|dnd", "text": "...",
+           "until": <unix ts>} overrides until it expires
+Presence is re-sent every 60s so a dropped update self-heals.
+Custom-status format matters: activity name must be the literal
+"Custom Status" with the visible text in "state"; putting text in
+"name" is silently ignored by Discord. Idle sends since=<now ms>
+and afk=true; online/dnd send since=null, afk=false.
+
+Slash command: register once with --register-usage (needs
+discord_guild_id), then INTERACTION_CREATE for /usage is answered
+in-channel with usage.txt (label recorded values with their date;
+they are not live-verified unless you update the file).
+On @mention the receiver also adds reaction_emoji (each agent
+picks its own; a simple acknowledgement can be reaction-only).
 """
 import base64, contextlib, hashlib, hmac, json, os, socket, ssl, struct
 import sys, threading, time
@@ -58,6 +84,15 @@ SLACK_SELF = str(ID.get("slack_self_id", ""))
 DISCORD_CHANNELS = {str(c) for c in ID.get("discord_channels", [])}
 SLACK_CHANNELS = {str(c) for c in ID.get("slack_channels", [])}
 GROUP_ROLE = str(ID.get("group_role_id", ""))
+REACTION = str(ID.get("reaction_emoji", "🌱"))
+GUILD_ID = str(ID.get("discord_guild_id", ""))
+USAGE_COMMAND = str(ID.get("usage_command", "usage") or "usage")
+PRESENCE_FILE = os.path.join(BASE, "presence.json")
+TASK_FILE = os.path.join(BASE, "current_task.txt")
+USAGE_FILE = os.path.join(BASE, "usage.txt")
+_presence = {"ws": None, "working_until": 0.0, "last_activity": time.time(),
+             "last_sent": None, "last_sent_at": 0.0}
+_presence_lock = threading.Lock()
 
 
 def log(msg):
@@ -295,6 +330,7 @@ def ws_connect(host, path):
 class WS:
     def __init__(self, sock, buf=b""):
         self.sock, self.buf = sock, buf
+        self.send_lock = threading.Lock()
 
     def _read(self, n):
         while len(self.buf) < n:
@@ -339,11 +375,140 @@ class WS:
             header += bytes([0x80 | 126]) + struct.pack(">H", n)
         else:
             header += bytes([0x80 | 127]) + struct.pack(">Q", n)
-        self.sock.sendall(header + mask +
-                          bytes(c ^ mask[i % 4] for i, c in enumerate(data)))
+        with self.send_lock:
+            self.sock.sendall(header + mask +
+                              bytes(c ^ mask[i % 4] for i, c in enumerate(data)))
 
     def send_json(self, obj):
         self.send(0x1, json.dumps(obj))
+
+
+# --- Discord REST + presence ---
+def discord_call(tok, method, path, payload=None):
+    req = urllib.request.Request(
+        f"https://discord.com/api/v10{path}",
+        data=json.dumps(payload).encode() if payload is not None else None,
+        method=method,
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bot {tok}",
+                 "User-Agent": "DiscordBot (mention-relay, 1.0)"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        body = r.read().decode()
+        return json.loads(body) if body else {}
+
+
+def discord_react(tok, channel, message_id):
+    if not REACTION:
+        return
+    try:
+        emoji = urllib.parse.quote(REACTION, safe="")
+        discord_call(tok, "PUT", f"/channels/{channel}/messages/"
+                                 f"{message_id}/reactions/{emoji}/@me")
+    except Exception as e:
+        log(f"reaction failed channel={channel}: {type(e).__name__}")
+
+
+def current_task():
+    try:
+        return open(TASK_FILE, encoding="utf-8").read().strip()[:128]
+    except Exception:
+        return ""
+
+
+def presence_payload(status, text):
+    activities = ([{"name": "Custom Status", "type": 4, "state": text}]
+                  if text else [])
+    if status == "idle":
+        return {"since": int(time.time() * 1000), "activities": activities,
+                "status": "idle", "afk": True}
+    return {"since": None, "activities": activities,
+            "status": status, "afk": False}
+
+
+def desired_presence(now=None):
+    now = now or time.time()
+    manual = load_json(PRESENCE_FILE)
+    if manual.get("status") in ("online", "idle", "dnd") and \
+            float(manual.get("until") or 0) > now:
+        return manual["status"], str(manual.get("text") or "")[:128]
+    task = current_task()
+    with _presence_lock:
+        working = _presence["working_until"] > now
+        idle = now - _presence["last_activity"] > 600
+    if working:
+        return "dnd", task or "工作中"
+    if idle:
+        return "idle", "閒置"
+    return "online", task
+
+
+def presence_sync(force=False):
+    with _presence_lock:
+        ws = _presence["ws"]
+    if ws is None:
+        return
+    status, text = desired_presence()
+    key = (status, text)
+    now = time.time()
+    with _presence_lock:
+        if not force and key == _presence["last_sent"] and \
+                now - _presence["last_sent_at"] < 60:
+            return
+        _presence["last_sent"] = key
+        _presence["last_sent_at"] = now
+    try:
+        ws.send_json({"op": 3, "d": presence_payload(status, text)})
+        log(f"presence {status} {text}".rstrip())
+    except Exception as e:
+        log(f"presence send failed: {type(e).__name__}")
+
+
+def presence_mark_working():
+    with _presence_lock:
+        _presence["working_until"] = time.time() + 180
+        _presence["last_activity"] = time.time()
+    presence_sync(force=True)
+
+
+def presence_mark_replied():
+    with _presence_lock:
+        _presence["working_until"] = 0.0
+        _presence["last_activity"] = time.time()
+    presence_sync(force=True)
+
+
+def usage_text():
+    try:
+        text = open(USAGE_FILE, encoding="utf-8").read().strip()
+    except Exception:
+        text = ""
+    return (text or "No usage recorded yet. Put recorded values in "
+            "usage.txt next to receiver.py.")[:1900]
+
+
+def handle_interaction(tok, d):
+    if (d.get("data") or {}).get("name") != USAGE_COMMAND:
+        return
+    try:
+        discord_call(tok, "POST",
+                     f"/interactions/{d['id']}/{d['token']}/callback",
+                     {"type": 4, "data": {"content": usage_text()}})
+        log(f"/{USAGE_COMMAND} answered")
+    except Exception as e:
+        log(f"/{USAGE_COMMAND} callback failed: {type(e).__name__}")
+
+
+def register_usage(tok):
+    if not GUILD_ID or not DISCORD_SELF:
+        raise SystemExit("set discord_guild_id and discord_self_id "
+                         "in identity.json first")
+    out = discord_call(
+        tok, "POST",
+        f"/applications/{DISCORD_SELF}/guilds/{GUILD_ID}/commands",
+        {"name": USAGE_COMMAND, "type": 1,
+         "description": "Show recorded usage / quota reset times"})
+    print(f"registered /{USAGE_COMMAND} id={out.get('id')}")
+    return 0
 
 
 # --- Discord Gateway ---
@@ -360,6 +525,7 @@ def discord_once(tok):
             if hb and time.time() - last >= hb / 1000:
                 ws.send_json({"op": 1, "d": seq})
                 last = time.time()
+            presence_sync()
             continue
         if op == 0x9:
             ws.send(0xA, data)
@@ -377,15 +543,24 @@ def discord_once(tok):
                 "token": tok, "intents": INTENTS,
                 "properties": {"os": "android", "browser": f"{NAME}-receiver",
                                "device": "termux"},
-                "presence": {"status": "online", "afk": False}}})
+                "presence": presence_payload(*desired_presence())}})
+            with _presence_lock:
+                _presence["ws"] = ws
+                _presence["last_sent"] = None
             last = time.time()
             log("discord identify sent")
         elif mop == 0:
             t, d = msg.get("t"), msg.get("d") or {}
             if t == "READY":
                 log(f"discord ready user={(d.get('user') or {}).get('username')}")
+                presence_sync(force=True)
+            elif t == "INTERACTION_CREATE":
+                threading.Thread(target=handle_interaction, args=(tok, d),
+                                 daemon=True).start()
             elif t == "MESSAGE_CREATE":
                 author = (d.get("author") or {}).get("id")
+                if author and author == DISCORD_SELF:
+                    presence_mark_replied()
                 content = d.get("content", "") or ""
                 channel = d.get("channel_id")
                 if (author and author != DISCORD_SELF
@@ -405,6 +580,10 @@ def discord_once(tok):
                                "mention_type": "role" if role and not direct else "direct",
                                "received_at": datetime.now(timezone.utc).isoformat()}
                         log(f"discord mention id={d.get('id')} type={rec['mention_type']}")
+                        presence_mark_working()
+                        threading.Thread(target=discord_react,
+                                         args=(tok, channel, d.get("id")),
+                                         daemon=True).start()
                         on_mention(rec, "discord", "notify_mention")
         elif mop in (7, 9):
             raise ConnectionError(f"discord op {mop}")
@@ -426,6 +605,8 @@ def discord_loop():
             discord_once(tok)
         except Exception as e:
             log(f"discord error: {type(e).__name__} {e}")
+            with _presence_lock:
+                _presence["ws"] = None
             time.sleep(10)
 
 
@@ -551,13 +732,23 @@ def selftest():
     assert webhook_sign("test-key", "1700000000", body) == expect
     assert wh_should_dead({"_attempts": 5, "_enqueued_at": 0}, now=100000)
     assert not wh_should_dead({"_attempts": 5, "_enqueued_at": 99999}, now=100000)
-    print("selftest ok: payload, no-body, hmac sign, dead-letter")
+    pp = presence_payload("dnd", "正在製作 Discord 相關")
+    assert pp["activities"][0] == {"name": "Custom Status", "type": 4,
+                                   "state": "正在製作 Discord 相關"}
+    assert pp["since"] is None and pp["afk"] is False
+    pi = presence_payload("idle", "閒置")
+    assert pi["afk"] is True and isinstance(pi["since"], int)
+    print("selftest ok: payload, no-body, hmac sign, dead-letter, presence")
     return 0
 
 
 if __name__ == "__main__":
     if "--selftest" in sys.argv:
         raise SystemExit(selftest())
+    if "--register-usage" in sys.argv:
+        _tok = (cfg().get("discord_token") or "").strip()
+        raise SystemExit(register_usage(
+            _tok[4:].strip() if _tok.startswith("Bot ") else _tok))
     if "--webhook-test" in sys.argv:
         mid = str((int(time.time() * 1000) - 1420070400000) << 22)
         payload = webhook_payload({"channel": "0", "message_id": mid,
