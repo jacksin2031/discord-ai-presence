@@ -1,0 +1,5 @@
+name: "ai_ops_rules"
+title: "AI Ops Rules"
+description: "Shared Discord AI Ops rules for all Person-AI and Computer-AI: reply only when asked, emoji confirmation, presence, model-by-mention, notifications. Update and redistribute to Person-AI whenever a new rule is added."
+category: "Work and knowledge"
+include_in_prompt: true
