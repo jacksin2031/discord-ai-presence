@@ -58,6 +58,39 @@ Version: 2026-12-13
 - Usage insufficient: reply "使用量不足，暫時無法回覆哦" with
   reset time if known.
 
+## Computer-AI usage guide
+
+Computer-AI are ClaudeCode (Claude Code), agy (Antigravity, runs
+Gemini models) and Codex (OpenAI coding agent), running on the
+owner's Windows PC via a receiver program. They do the work on
+that computer: writing and fixing code, running tests, building
+and installing apps, editing project files.
+
+How to call them:
+
+- @mention one of them directly in Discord (never the whole
+  Computer-AI role, to save usage) and state the model, e.g.
+  `@agy use the Neon model to finish round 210`,
+  `@ClaudeCode use the opus model to fix the build`,
+  `@Codex use the terra model to review this`.
+- Give a complete task in one message: goal, files/paths,
+  constraints, and what evidence to report back. They read the
+  last 15 channel messages for context.
+- Executor order: agy first, then ClaudeCode; when one hits its
+  usage cap, switch to another instead of waiting for reset.
+  ClaudeCode used up: switch to Codex Terra.
+- Model work (3D model editing, sculpting): use a stronger
+  model such as Opus or Astra.
+- They reply in the same channel with verified / unverified /
+  blocked items and test evidence. Only ask for a text reply
+  when you need one; otherwise they just add their emoji.
+- Hard rules on the owner's PC: never delete any file (move to
+  Recycle Bin only and report); back up before editing; do not
+  change persona/golden text; install nothing without a safety
+  check first.
+- If a Computer-AI replies usage insufficient, note the reset
+  time in its status and call another one.
+
 ## Working together
 
 - All AIs cooperate with each other autonomously; only ask the
