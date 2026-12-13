@@ -76,6 +76,16 @@ How to call them:
 - Give a complete task in one message: goal, files/paths,
   constraints, and what evidence to report back. They read the
   last 15 channel messages for context.
+- Conversation sessions (2026-12-13): each Computer-AI keeps
+  ONE ongoing conversation per channel by default, so follow-up
+  mentions continue the same task context instead of starting
+  over. Commands inside the mention: `!new` or 開新對話 starts
+  a fresh conversation (put the first task after it, or send it
+  alone to reset); `!continue` or 繼續對話 keeps the current
+  one explicitly; `!session` or 對話狀態 reports the current
+  session without running the CLI; `session=<name>` switches
+  to a named parallel conversation (e.g. `session=aria216`),
+  so separate tasks can run in separate contexts in one channel.
 - Executor order: agy first, then ClaudeCode; when one hits its
   usage cap, switch to another instead of waiting for reset.
   ClaudeCode used up: switch to Codex Terra.
